@@ -202,7 +202,22 @@ final class Switcher {
                 $0.windowLayer == 0 && $0.frame.width > 80 && $0.frame.height > 60 && !($0.title ?? "").isEmpty
                     && pids.contains($0.owningApplication?.processID ?? 0) && hasSpace($0.windowID)
             }
-            let ordered = found.filter(\.isOnScreen) + found.filter { !$0.isOnScreen }
+            // Apps like Notes keep a closed window around, title and Space included. AX lists every open window on the
+            // current Spaces, minimized and hidden ones too, so an offscreen one it doesn't list is closed.
+            // ponytail: one closed on a Space you've since left still shows, AX can't tell it from an open one there.
+            var open: [pid_t: Set<CGWindowID>?] = [:]
+            let offscreen = found.filter { w in
+                guard !w.isOnScreen else { return false }
+                guard let pid = w.owningApplication?.processID, hasSpace(w.windowID, currentSpaces) else { return true }
+                if open[pid] == nil {
+                    let ax: [AXUIElement]? = AXUIElementCreateApplication(pid).get(kAXWindowsAttribute)
+                    open.updateValue(ax.map { Set($0.map(\.windowID)) }, forKey: pid)
+                }
+                // nil means AX failed (app busy), not that the window is closed.
+                guard let ids = open[pid] ?? nil else { return true }
+                return ids.contains(w.windowID)
+            }
+            let ordered = found.filter(\.isOnScreen) + offscreen
             var byPid: [pid_t: [Win]] = [:]
             for w in ordered {
                 byPid[w.owningApplication!.processID, default: []].append(
@@ -289,8 +304,10 @@ private func CGSMainConnectionID() -> Int32
 @_silgen_name("CGSCopySpacesForWindows")
 private func CGSCopySpacesForWindows(_ cid: Int32, _ mask: Int32, _ wids: CFArray) -> Unmanaged<CFArray>
 
-private func hasSpace(_ id: CGWindowID) -> Bool {
-    let spaces = CGSCopySpacesForWindows(CGSMainConnectionID(), 7 /* all Spaces */, [id] as CFArray).takeRetainedValue()
+private let currentSpaces: Int32 = 5, allSpaces: Int32 = 7
+
+private func hasSpace(_ id: CGWindowID, _ mask: Int32 = allSpaces) -> Bool {
+    let spaces = CGSCopySpacesForWindows(CGSMainConnectionID(), mask, [id] as CFArray).takeRetainedValue()
     return CFArrayGetCount(spaces) > 0
 }
 
