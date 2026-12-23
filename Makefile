@@ -1,7 +1,8 @@
-APP := build/Floe.app
+# Spotlight skips folders ending in .noindex, so only the installed app shows up in search.
+APP := build.noindex/Floe.app
 BIN := $(APP)/Contents/MacOS/Floe
 VERSION := $(shell /usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Info.plist)
-ZIP := build/Floe-$(VERSION).zip
+ZIP := build.noindex/Floe-$(VERSION).zip
 ID := io.github.cyberice2077.floe
 KC := $(HOME)/Library/Keychains/floe-signing.keychain-db
 
@@ -37,7 +38,7 @@ install: $(BIN)
 # The zip the Homebrew cask downloads. Every release must carry the same signature, or users lose their permissions.
 release: $(BIN)
 	@[ "$(SIGN)" = "Floe Developer" ] || { echo "Releases need the Floe Developer identity: run make cert first."; exit 1; }
-	rm -f $(ZIP)
+	rm -f build.noindex/Floe-*.zip # GitHub keeps the old ones
 	ditto -c -k --keepParent $(APP) $(ZIP)
 	@shasum -a 256 $(ZIP)
 
@@ -54,6 +55,6 @@ cert:
 	echo "Created the Floe Developer signing identity."
 
 clean:
-	rm -rf build
+	rm -rf build.noindex
 
 .PHONY: install release cert clean
