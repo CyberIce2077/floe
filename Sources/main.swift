@@ -6,7 +6,7 @@ import IOKit.pwr_mgt
 func CGSSetSymbolicHotKeyEnabled(_ hotKey: Int32, _ enabled: Bool) -> Int32
 
 let prefs = UserDefaults.standard
-prefs.register(defaults: ["switcher": true, "quitOnClose": true, "maximize": true, "invertScroll": true, "stayAwake": false])
+prefs.register(defaults: ["switcher": true, "quitOnClose": false, "maximize": true, "invertScroll": true, "stayAwake": false])
 
 final class App: NSObject, NSApplicationDelegate {
     private let tray = Tray()
