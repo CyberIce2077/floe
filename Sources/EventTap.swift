@@ -114,12 +114,17 @@ private func greenButtonClicked(_ e: CGEvent) -> Bool {
 
 private var savedFrames: [AXUIElement: CGRect] = [:]
 
-private func toggleMaximize(_ win: AXUIElement) {
-    guard let f = win.frame, let primary = NSScreen.screens.first else { return }
+// The visible part of the screen a window is on, in AX coordinates.
+func maximizedFrame(for f: CGRect) -> CGRect? {
+    guard let primary = NSScreen.screens.first else { return nil }
     let h = primary.frame.height
     let screen = NSScreen.screens.first { $0.frame.contains(CGPoint(x: f.midX, y: h - f.midY)) } ?? primary
     let v = screen.visibleFrame
-    let target = CGRect(x: v.minX, y: h - v.maxY, width: v.width, height: v.height)
+    return CGRect(x: v.minX, y: h - v.maxY, width: v.width, height: v.height)
+}
+
+private func toggleMaximize(_ win: AXUIElement) {
+    guard let f = win.frame, let target = maximizedFrame(for: f) else { return }
     // Terminals snap to their character grid, hence the loose match.
     let maximized = abs(f.minX - target.minX) + abs(f.minY - target.minY) + abs(f.width - target.width) + abs(f.height - target.height) < 40
     if maximized, let old = savedFrames.removeValue(forKey: win) {

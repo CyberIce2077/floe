@@ -27,7 +27,7 @@ All-in-one Mac utilities keep growing until the few features you rely on get slo
 
 - **Window switcher.** ⌘Tab shows your apps as large icons, with a floating card of live previews for the selected app's windows on every Space. ⌘\` moves between windows, W closes one, Q quits the app, Esc cancels. Tabs (Terminal, Finder) count as one window. Apps with no open windows, like Finder after you close it, stay out of the way.
 - **Quit on close.** Closing an app's last window quits it, the way it works on Windows. Finder and menu bar apps are left alone. Off by default; turn it on in Settings.
-- **Maximize windows.** The green button fills the screen instead of opening a new full-screen Space. Click again to restore, or ⌥-click for real full screen.
+- **Maximize windows.** The green button fills the screen instead of opening a new full-screen Space. Click again to restore, or ⌥-click for real full screen. Terminal windows keep filling the screen when closing a tab hides the tab bar.
 - **Invert mouse scrolling.** Flips wheel mice (hello, Logitech) while the trackpad keeps natural scrolling.
 - **Stay awake.** Keeps the display and the Mac awake, one switch in the menu bar. While it's on, a small blue glint twinkles into the menu bar icon.
 - **System stats** in the menu bar panel: CPU and GPU temperature and usage, memory (app, wired, compressed, cached, swap and pressure), free SSD space and network speed. Temperatures come straight from the SMC, the rest from the kernel and the GPU driver.

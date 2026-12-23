@@ -45,6 +45,7 @@ final class App: NSObject, NSApplicationDelegate {
         maximizeOn = prefs.bool(forKey: "maximize")
         switcherOn = prefs.bool(forKey: "switcher") && eventTapRunning
         syncNativeSwitcher()
+        TerminalFill.shared.enabled = maximizeOn && trusted
         AutoQuit.shared.enabled = prefs.bool(forKey: "quitOnClose") && trusted
 
         let awake = prefs.bool(forKey: "stayAwake")
