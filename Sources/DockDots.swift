@@ -95,8 +95,10 @@ final class DockDots {
         // An auto-hidden Dock sits past the screen edge.
         guard let screen = NSScreen.screens.first(where: { $0.frame.contains(CGPoint(x: bar.midX, y: bar.midY)) })?.frame else { return panel.orderOut(nil) }
         let area = icons.map(flip).reduce(bar) { $0.union($1) }
-        let d: CGFloat = 4, inset: CGFloat = 3
+        let d: CGFloat = 4
         view.dots = icons.map(flip).map { r in
+            // Halfway between the icon and the Dock's edge. The Dock doesn't report that gap; 0.15 is measured at 35 pt icons.
+            let inset = (min(r.width, r.height) * 0.15 - d / 2).rounded() + d / 2 // whole points keep the dot sharp
             let c = bar.width >= bar.height ? CGPoint(x: r.midX, y: r.minY + inset)
                 : CGPoint(x: bar.midX < screen.midX ? r.minX + inset : r.maxX - inset, y: r.midY)
             return CGRect(x: c.x - d / 2 - area.minX, y: c.y - d / 2 - area.minY, width: d, height: d)
