@@ -51,7 +51,7 @@ final class App: NSObject, NSApplicationDelegate {
         switcherOn = prefs.bool(forKey: "switcher") && eventTapRunning
         syncNativeSwitcher()
         TerminalFill.shared.enabled = maximizeOn && trusted
-        AutoQuit.shared.scope = !trusted ? .off : prefs.bool(forKey: "quitOnClose") ? .all : prefs.bool(forKey: "quitPreview") ? .preview : .off
+        AutoQuit.shared.scope = !trusted ? .off : prefs.bool(forKey: "quitOnClose") ? .all : prefs.bool(forKey: "quitPreview") ? .previewAndPages : .off
 
         let awake = prefs.bool(forKey: "stayAwake")
         if awake && awakeID == 0 {
