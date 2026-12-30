@@ -6,12 +6,13 @@ import IOKit.pwr_mgt
 func CGSSetSymbolicHotKeyEnabled(_ hotKey: Int32, _ enabled: Bool) -> Int32
 
 let prefs = UserDefaults.standard
-prefs.register(defaults: ["switcher": true, "quitOnClose": false, "maximize": true, "invertScroll": true, "stayAwake": false])
+prefs.register(defaults: ["switcher": true, "quitOnClose": false, "maximize": true, "invertScroll": true, "stayAwake": false, "stayAwakeLocked": false])
 
 final class App: NSObject, NSApplicationDelegate {
     private let tray = Tray()
     private let settings = Settings()
     private var awakeID: IOPMAssertionID = 0
+    private var caffeinate: Process?
     private var permissionTimer: Timer?
     private var granted: [Bool] = []
     private var nativeOn: Bool?
@@ -22,6 +23,10 @@ final class App: NSObject, NSApplicationDelegate {
         tray.onSettings = { [weak self] in self?.settings.show() }
         tray.onAwake = { [weak self] on in
             prefs.set(on, forKey: "stayAwake")
+            self?.apply()
+        }
+        tray.onAwakeLocked = { [weak self] on in
+            prefs.set(on, forKey: "stayAwakeLocked")
             self?.apply()
         }
         settings.onChange = { [weak self] in self?.apply() }
@@ -56,12 +61,30 @@ final class App: NSObject, NSApplicationDelegate {
             IOPMAssertionRelease(awakeID)
             awakeID = 0
         }
+        let awakeLocked = prefs.bool(forKey: "stayAwakeLocked")
+        keepAwakeLocked(awakeLocked)
 
         let missing = Permission.allCases.filter { !$0.granted }
         granted = Permission.allCases.map(\.granted)
-        tray.update(awake: awake, missing: missing)
+        tray.update(awake: awake, awakeLocked: awakeLocked, missing: missing)
         settings.refresh()
         watchPermissions(missing.isEmpty == false || (trusted && !eventTapRunning))
+    }
+
+    // Stay awake's assertion stops counting once the screen is off, as after locking; caffeinate blocks the Mac's own sleep.
+    private func keepAwakeLocked(_ on: Bool) {
+        guard on else {
+            caffeinate?.terminate()
+            caffeinate = nil
+            return
+        }
+        guard caffeinate?.isRunning != true else { return }
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/caffeinate")
+        p.arguments = ["-i", "-s", "-w", "\(getpid())"] // -w: it ends with Floe, even after a crash
+        // Someone's `killall caffeinate` must not leave the switch on with nothing behind it: start it again.
+        p.terminationHandler = { [weak self] _ in DispatchQueue.main.async { self?.apply() } }
+        do { try p.run(); caffeinate = p } catch { NSLog("Floe: caffeinate didn't start: \(error)") }
     }
 
     // While something is missing, pick up grants from System Settings within a second.

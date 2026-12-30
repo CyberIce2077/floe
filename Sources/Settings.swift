@@ -116,6 +116,7 @@ final class Settings: NSObject {
                 gate("computermouse.fill", "Invert mouse scrolling", "Wheel mice only, trackpad stays natural", "invertScroll", tint: .systemOrange),
             ]) + group("System", [
                 featureRow("cup.and.heat.waves.fill", "Stay awake", note("Keep the display and Mac from sleeping"), toggle("stayAwake"), tint: .systemBrown),
+                featureRow("lock.fill", "Stay awake when locked", note("Keep the Mac running with the screen off"), toggle("stayAwakeLocked"), tint: .systemBrown),
                 featureRow("power", "Launch at login", note("Start Floe when you log in"), login, tint: .systemGray),
             ]),
             spacing: 8)
