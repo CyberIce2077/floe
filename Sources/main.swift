@@ -6,7 +6,7 @@ import IOKit.pwr_mgt
 func CGSSetSymbolicHotKeyEnabled(_ hotKey: Int32, _ enabled: Bool) -> Int32
 
 let prefs = UserDefaults.standard
-prefs.register(defaults: ["switcher": true, "quitOnClose": false, "maximize": true, "invertScroll": true, "stayAwake": false, "stayAwakeLocked": false])
+prefs.register(defaults: ["switcher": true, "quitOnClose": false, "quitPreview": false, "maximize": true, "invertScroll": true, "stayAwake": false, "stayAwakeLocked": false])
 
 final class App: NSObject, NSApplicationDelegate {
     private let tray = Tray()
@@ -51,7 +51,7 @@ final class App: NSObject, NSApplicationDelegate {
         switcherOn = prefs.bool(forKey: "switcher") && eventTapRunning
         syncNativeSwitcher()
         TerminalFill.shared.enabled = maximizeOn && trusted
-        AutoQuit.shared.enabled = prefs.bool(forKey: "quitOnClose") && trusted
+        AutoQuit.shared.scope = !trusted ? .off : prefs.bool(forKey: "quitOnClose") ? .all : prefs.bool(forKey: "quitPreview") ? .preview : .off
 
         let awake = prefs.bool(forKey: "stayAwake")
         if awake && awakeID == 0 {

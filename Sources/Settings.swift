@@ -111,6 +111,7 @@ final class Settings: NSObject {
             ], footer: footer) + group("Windows", [
                 gate("rectangle.stack.fill", "Window switcher", "⌘Tab with previews and window counts", "switcher", tint: .systemIndigo),
                 gate("xmark", "Quit on close", "Quit apps when their last window closes", "quitOnClose", tint: .systemRed),
+                gate("photo", "Quit Preview on close", "Only Preview, even with Quit on close off", "quitPreview", tint: .systemRed),
                 gate("arrow.up.left.and.arrow.down.right", "Maximize windows", "Green button fills the screen · ⌥ for full screen", "maximize", tint: .systemGreen),
             ]) + group("Mouse", [
                 gate("computermouse.fill", "Invert mouse scrolling", "Wheel mice only, trackpad stays natural", "invertScroll", tint: .systemOrange),

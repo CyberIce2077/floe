@@ -8,10 +8,20 @@ final class AutoQuit {
     private var observers: [pid_t: AXObserver] = [:]
     private var tokens: [NSObjectProtocol] = []
 
-    var enabled = false {
+    enum Scope { case off, preview, all }
+    var scope = Scope.off {
         didSet {
-            guard enabled != oldValue else { return }
-            enabled ? start() : stop()
+            guard scope != oldValue else { return }
+            stop()
+            if scope != .off { start() }
+        }
+    }
+
+    func covers(_ app: NSRunningApplication) -> Bool {
+        switch scope {
+        case .off: false
+        case .preview: app.bundleIdentifier == "com.apple.Preview"
+        case .all: app.bundleIdentifier != "com.apple.finder"
         }
     }
 
@@ -22,7 +32,7 @@ final class AutoQuit {
             nc.addObserver(forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) { [weak self] n in
                 guard let app = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
                 // Give the app a moment to bring up its AX interface.
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { if self?.enabled == true { self?.watch(app) } }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self?.watch(app) }
             },
             nc.addObserver(forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main) { [weak self] n in
                 guard let app = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
@@ -39,7 +49,7 @@ final class AutoQuit {
 
     private func watch(_ app: NSRunningApplication) {
         let pid = app.processIdentifier
-        guard app.activationPolicy == .regular, app.bundleIdentifier != "com.apple.finder",
+        guard app.activationPolicy == .regular, covers(app),
               pid != getpid(), observers[pid] == nil else { return }
         var obs: AXObserver?
         guard AXObserverCreate(pid, onEvent, &obs) == .success, let obs else { return }
@@ -67,7 +77,7 @@ private func onEvent(_ obs: AXObserver, _ el: AXUIElement, _ note: CFString, _: 
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
         // nil means AX failed (app busy, e.g. behind a system password prompt), not that it has no windows.
         let windows: [AXUIElement]? = AXUIElementCreateApplication(pid).get(kAXWindowsAttribute)
-        guard AutoQuit.shared.enabled, let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated,
+        guard let app = NSRunningApplication(processIdentifier: pid), AutoQuit.shared.covers(app), !app.isTerminated,
               windows?.isEmpty == true else { return }
         app.terminate()
     }
