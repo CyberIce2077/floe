@@ -114,6 +114,7 @@ private final class KeyPanel: NSPanel {
 final class Tray: NSObject {
     var onSettings: () -> Void = {}
     var onAwake: (Bool) -> Void = { _ in }
+    var onAwakeLocked: (Bool) -> Void = { _ in }
 
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let glint = Glint()
@@ -131,6 +132,7 @@ final class Tray: NSObject {
     private let up = label("–", size: 11, color: .secondaryLabelColor)
     private let reads = DispatchQueue(label: "floe.stats", qos: .userInitiated)
     private let awake = NSSwitch()
+    private let awakeLocked = NSSwitch()
     private let permissionText = note("")
     private var permissionCard: NSView!
     private var monitors: [Any] = []
@@ -186,11 +188,12 @@ final class Tray: NSObject {
         ])
     }
 
-    func update(awake on: Bool, missing: [Permission]) {
+    func update(awake on: Bool, awakeLocked locked: Bool, missing: [Permission]) {
         glint.set(on, animated: shown) // no twinkle for the state Floe starts in
         shown = true
         _ = panel
         awake.state = on ? .on : .off
+        awakeLocked.state = locked ? .on : .off
         permissionCard.isHidden = missing.isEmpty
         permissionText.stringValue = missing.contains(.accessibility)
             ? "Allow Accessibility to turn on ⌘Tab, scrolling and windows."
@@ -369,6 +372,12 @@ final class Tray: NSObject {
         awake.action = #selector(awakeChanged)
         awake.controlSize = .small
         let awakeRow = featureRow("cup.and.heat.waves.fill", "Stay awake", note("Display and Mac won't sleep."), awake, tint: .systemBrown)
+        awakeLocked.target = self
+        awakeLocked.action = #selector(awakeLockedChanged)
+        awakeLocked.controlSize = .small
+        let awakeLockedRow = featureRow("lock.fill", "Stay awake when locked", note("Mac runs with the screen off."), awakeLocked, tint: .systemBrown)
+        let awakeRows = stack([awakeRow, divider(), awakeLockedRow], spacing: 9)
+        stretch(awakeRows)
 
         let review = FlatButton("Review", primary: true, height: 24, target: self, action: #selector(settings))
         review.widthAnchor.constraint(equalToConstant: 64).isActive = true
@@ -380,13 +389,14 @@ final class Tray: NSObject {
         ], vertical: false, spacing: 8)
         buttons.distribution = .fillEqually
 
-        let root = stack([sectionTitle("System"), temps, io, Card(awakeRow, inset: 10), permissionCard, buttons], spacing: 8)
+        let root = stack([sectionTitle("System"), temps, io, Card(awakeRows, inset: 10), permissionCard, buttons], spacing: 8)
         root.edgeInsets = NSEdgeInsets(top: 10, left: 10, bottom: 10, right: 10)
         for v in root.arrangedSubviews { v.widthAnchor.constraint(equalTo: root.widthAnchor, constant: -20).isActive = true }
         return root
     }
 
     @objc private func awakeChanged() { onAwake(awake.state == .on) }
+    @objc private func awakeLockedChanged() { onAwakeLocked(awakeLocked.state == .on) }
 
     @objc private func settings() {
         close()
