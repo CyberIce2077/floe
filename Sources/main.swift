@@ -52,7 +52,7 @@ final class App: NSObject, NSApplicationDelegate {
         syncNativeSwitcher()
         TerminalFill.shared.enabled = maximizeOn && trusted
         DockDots.shared.enabled = prefs.bool(forKey: "dockDots") && trusted
-        AutoQuit.shared.scope = !trusted ? .off : prefs.bool(forKey: "quitOnClose") ? .all : prefs.bool(forKey: "quitPreview") ? .previewAndPages : .off
+        AutoQuit.shared.scope = !trusted ? .off : prefs.bool(forKey: "quitOnClose") ? .all : prefs.bool(forKey: "quitPreview") ? .listed : .off
 
         let awake = prefs.bool(forKey: "stayAwake")
         if awake && awakeID == 0 {

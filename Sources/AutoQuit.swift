@@ -8,7 +8,7 @@ final class AutoQuit {
     private var observers: [pid_t: AXObserver] = [:]
     private var tokens: [NSObjectProtocol] = []
 
-    enum Scope { case off, previewAndPages, all }
+    enum Scope { case off, listed, all }
     var scope = Scope.off {
         didSet {
             guard scope != oldValue else { return }
@@ -20,7 +20,7 @@ final class AutoQuit {
     func covers(_ app: NSRunningApplication) -> Bool {
         switch scope {
         case .off: false
-        case .previewAndPages: ["com.apple.Preview", "com.apple.iWork.Pages"].contains(app.bundleIdentifier)
+        case .listed: ["com.apple.Preview", "com.apple.iWork.Pages", "com.apple.Passwords"].contains(app.bundleIdentifier)
         case .all: app.bundleIdentifier != "com.apple.finder"
         }
     }

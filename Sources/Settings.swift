@@ -111,7 +111,7 @@ final class Settings: NSObject {
             ], footer: footer) + group("Windows", [
                 gate("rectangle.stack.fill", "Window switcher", "⌘Tab with previews and window counts", "switcher", tint: .systemIndigo),
                 gate("xmark", "Quit on close", "Quit apps when their last window closes", "quitOnClose", tint: .systemRed),
-                gate("doc", "Quit Preview and Pages on close", "Only these two, even with Quit on close off", "quitPreview", tint: .systemRed),
+                gate("doc", "Quit some apps on close", "Only Preview, Pages and Passwords", "quitPreview", tint: .systemRed),
                 gate("dock.rectangle", "Dock dots", "Mark apps that have a window open", "dockDots", tint: .systemTeal),
                 gate("arrow.up.left.and.arrow.down.right", "Maximize windows", "Green button fills the screen · ⌥ for full screen", "maximize", tint: .systemGreen),
             ]) + group("Mouse", [
