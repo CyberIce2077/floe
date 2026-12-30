@@ -304,9 +304,9 @@ private func CGSMainConnectionID() -> Int32
 @_silgen_name("CGSCopySpacesForWindows")
 private func CGSCopySpacesForWindows(_ cid: Int32, _ mask: Int32, _ wids: CFArray) -> Unmanaged<CFArray>
 
-private let currentSpaces: Int32 = 5, allSpaces: Int32 = 7
+let currentSpaces: Int32 = 5, allSpaces: Int32 = 7
 
-private func hasSpace(_ id: CGWindowID, _ mask: Int32 = allSpaces) -> Bool {
+func hasSpace(_ id: CGWindowID, _ mask: Int32 = allSpaces) -> Bool {
     let spaces = CGSCopySpacesForWindows(CGSMainConnectionID(), mask, [id] as CFArray).takeRetainedValue()
     return CFArrayGetCount(spaces) > 0
 }
