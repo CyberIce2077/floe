@@ -13,7 +13,8 @@ font, and color only where it means something. It's always dark, whatever macOS 
 3. **Borders are 2 points**, all of them: `border` in `UI.swift`. At 1 point they were too faint. Only the rules between
    rows are thinner, since they separate and don't frame.
 4. **Corners are cut**, top left and bottom right: 12 points on a panel, 6 on a button or the key hint, 5 on a switch.
-   Tiles inside a panel, the selection and the marks are plain squares. Nothing is rounded but the app icon's tile.
+   Tiles inside a panel, the selection and the marks are plain squares. Nothing is rounded but the app icon's tile and
+   the Dock's border, which follows macOS's own corners.
 5. **Kanji go next to English, never instead of it**, and only on section names, Settings, Quit and Allowed.
 6. **Capitals for names, sentences for sentences.** `STAY AWAKE`, but "Display and Mac won't sleep." Window titles keep
    their own capitalization, since they aren't Floe's words.
@@ -53,6 +54,8 @@ Mono is wide, so in the switcher an app's name shrinks (to 9 points in the row, 
 | `Scanlines` | Faint lines over the menu bar panel and Settings. Not over the switcher |
 
 Temperatures turn warm at 80 °C and hot at 95 °C (`warmAt` and `hotAt` in `Sources/Tray.swift`).
+
+The Dock gets a `line` border and a black backing behind its glass.
 
 Dock dots are 4-point orange squares. The menu bar icon stays a template image, and Stay awake's glint on it is orange,
 darker (`#B85A00`) on a light menu bar. Those two follow the menu bar's appearance, not Floe's.

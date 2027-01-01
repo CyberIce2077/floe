@@ -113,6 +113,7 @@ final class Settings: NSObject {
                 gate("xmark", "Quit on close", "Quit apps when their last window closes", "quitOnClose"),
                 gate("doc", "Quit some apps on close", "Only Preview, Pages and Passwords", "quitPreview"),
                 gate("dock.rectangle", "Dock dots", "Mark apps that have a window open", "dockDots"),
+                gate("menubar.dock.rectangle", "Dock border", "Frame the Dock and darken it", "dockBorder"),
                 gate("arrow.up.left.and.arrow.down.right", "Maximize windows", "Green button fills the screen · ⌥ for full screen", "maximize"),
             ]) + group("入力", "Mouse", [
                 gate("computermouse.fill", "Invert mouse scrolling", "Wheel mice only, trackpad stays natural", "invertScroll"),
