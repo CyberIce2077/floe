@@ -6,7 +6,7 @@ import IOKit.pwr_mgt
 func CGSSetSymbolicHotKeyEnabled(_ hotKey: Int32, _ enabled: Bool) -> Int32
 
 let prefs = UserDefaults.standard
-prefs.register(defaults: ["switcher": true, "quitOnClose": false, "quitPreview": false, "dockDots": false, "dockBorder": false, "maximize": true, "invertScroll": true, "stayAwake": false, "stayAwakeLocked": false])
+prefs.register(defaults: ["switcher": true, "quitOnClose": false, "quitPreview": false, "dockDots": false, "dockBorder": false, "menuBarBorder": false, "maximize": true, "invertScroll": true, "stayAwake": false, "stayAwakeLocked": false])
 
 final class App: NSObject, NSApplicationDelegate {
     private let tray = Tray()
@@ -53,6 +53,7 @@ final class App: NSObject, NSApplicationDelegate {
         TerminalFill.shared.enabled = maximizeOn && trusted
         DockDots.shared.dots = prefs.bool(forKey: "dockDots") && trusted
         DockDots.shared.border = prefs.bool(forKey: "dockBorder") && trusted
+        MenuBarBorder.shared.enabled = prefs.bool(forKey: "menuBarBorder")
         AutoQuit.shared.scope = !trusted ? .off : prefs.bool(forKey: "quitOnClose") ? .all : prefs.bool(forKey: "quitPreview") ? .listed : .off
 
         let awake = prefs.bool(forKey: "stayAwake")

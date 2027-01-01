@@ -53,6 +53,7 @@ private final class Glint: NSView {
     // Darker on a light menu bar, brighter on a dark one, so it reads on either.
     override func viewDidChangeEffectiveAppearance() {
         let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        MenuBarBorder.shared.dark = dark
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         star.fillColor = (dark ? Eva.orange : color("b85a00")).cgColor

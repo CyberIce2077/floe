@@ -12,6 +12,7 @@ enum Eva {
     static let text = color("e9e6e0")
     static let dim = color("9a958c")
     static let panel = color("0b0907")
+    static let backing = NSColor.black.withAlphaComponent(0.7) // behind the Dock and the menu bar: dark, but still glass
 }
 
 func color(_ hex: String) -> NSColor {

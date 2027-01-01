@@ -35,7 +35,7 @@ final class DockDots {
         p.ignoresMouseEvents = true
         p.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
         p.contentView?.wantsLayer = true
-        p.contentView?.layer?.backgroundColor = NSColor.black.cgColor
+        p.contentView?.layer?.backgroundColor = Eva.backing.cgColor
         p.contentView?.layer?.cornerCurve = .continuous
         return p
     }()

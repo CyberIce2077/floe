@@ -5,8 +5,8 @@
 <h1 align="center">Floe</h1>
 
 <p align="center">
-  <b>A tiny macOS menu bar app that does eight things, and does them fast.</b><br>
-  ⌘Tab with previews · quit on close · Dock dots · Dock border · green-button maximize · mouse scroll fix · stay awake · system stats
+  <b>A tiny macOS menu bar app that does nine things, and does them fast.</b><br>
+  ⌘Tab with previews · quit on close · Dock dots · Dock and menu bar borders · green-button maximize · mouse scroll fix · stay awake · system stats
 </p>
 
 <p align="center">
@@ -23,12 +23,13 @@
 
 ## Why Floe
 
-All-in-one Mac utilities keep growing until the few features you rely on get slow or flaky: ⌘Tab that sometimes doesn't fire, a menu bar popup that closes as soon as it opens. Floe keeps only eight of those features and makes each one dependable:
+All-in-one Mac utilities keep growing until the few features you rely on get slow or flaky: ⌘Tab that sometimes doesn't fire, a menu bar popup that closes as soon as it opens. Floe keeps only nine of those features and makes each one dependable:
 
 - **Window switcher.** ⌘Tab shows your apps as large icons, with a floating card of live previews for the selected app's windows on every Space. ⌘\` moves between windows, W closes one, Q quits the app, Esc cancels. Tabs (Terminal, Finder) count as one window. Apps with no open windows, like Finder after you close it, stay out of the way.
 - **Quit on close.** Closing an app's last window quits it, the way it works on Windows. Finder and menu bar apps are left alone. Off by default; turn it on in Settings, or turn on **Quit some apps on close** to do it for just Preview, Pages and Passwords.
 - **Dock dots.** A small orange square under each Dock icon whose app has a window open, minimized ones included. macOS's own dots mark every running app, even with no windows, so turn those off (System Settings → Desktop & Dock → Show indicators for open applications). Off by default.
 - **Dock border.** A border and a darker background for the Dock. Off by default.
+- **Menu bar border.** A darker menu bar with a line along its bottom edge, on every display. With a wallpaper so light that macOS makes the menu bar's text dark, only the line shows. Off by default.
 - **Maximize windows.** The green button fills the screen instead of opening a new full-screen Space. Click again to restore, or ⌥-click for real full screen. Terminal windows keep filling the screen when closing a tab hides the tab bar.
 - **Invert mouse scrolling.** Flips wheel mice (hello, Logitech) while the trackpad keeps natural scrolling.
 - **Stay awake.** Keeps the display and the Mac awake, one switch in the menu bar. While it's on, a small orange glint twinkles into the menu bar icon. A second switch, **Stay awake when locked**, keeps the Mac running after you lock the screen, using macOS's own `caffeinate`. Off by default; closing the lid still puts the Mac to sleep.

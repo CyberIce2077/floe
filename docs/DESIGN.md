@@ -55,7 +55,9 @@ Mono is wide, so in the switcher an app's name shrinks (to 9 points in the row, 
 
 Temperatures turn warm at 80 °C and hot at 95 °C (`warmAt` and `hotAt` in `Sources/Tray.swift`).
 
-The Dock gets a `line` border and a black backing behind its glass.
+The Dock gets a `line` border and a backing behind its glass: black, 30% transparent (`backing`), so the wallpaper
+still comes through. The menu bar gets the same backing and a border along
+its bottom edge only, since its other edges are the screen's.
 
 Dock dots are 4-point orange squares. The menu bar icon stays a template image, and Stay awake's glint on it is orange,
 darker (`#B85A00`) on a light menu bar. Those two follow the menu bar's appearance, not Floe's.
