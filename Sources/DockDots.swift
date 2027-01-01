@@ -112,7 +112,7 @@ private final class DotsView: NSView {
     var dots: [CGRect] = [] { didSet { if dots != oldValue { needsDisplay = true } } }
 
     override func draw(_: NSRect) {
-        NSColor.labelColor.setFill()
-        for d in dots { NSBezierPath(ovalIn: d).fill() }
+        Eva.orange.setFill()
+        for d in dots { backingAlignedRect(d, options: .alignAllEdgesNearest).fill() }
     }
 }

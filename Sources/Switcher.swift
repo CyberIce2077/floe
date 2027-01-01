@@ -31,6 +31,7 @@ final class Switcher {
         p.isOpaque = false
         p.backgroundColor = .clear
         p.hasShadow = false
+        p.colorSpace = .sRGB // each display's own would flicker after the panel moves to another one
         p.hidesOnDeactivate = false
         p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
         p.contentView = view
@@ -313,15 +314,15 @@ func hasSpace(_ id: CGWindowID, _ mask: Int32 = allSpaces) -> Bool {
 
 final class SwitcherView: NSView {
     // Metrics in points.
-    private let margin: CGFloat = 20, tileW: CGFloat = 100, tileH: CGFloat = 104, tileGap: CGFloat = 14
-    private let rowPadX: CGFloat = 8, rowPadY: CGFloat = 4, cardGap: CGFloat = 11
+    private let margin: CGFloat = 20, tileW: CGFloat = 104, tileH: CGFloat = 104, tileGap: CGFloat = 10
+    private let rowPadX: CGFloat = 12, rowPadY: CGFloat = 6, cardGap: CGFloat = 11
     private let cardPad: CGFloat = 12, headerH: CGFloat = 47, thumbW: CGFloat = 220, thumbH: CGFloat = 161, thumbGap: CGFloat = 10
     private var cardH: CGFloat { cardPad + headerH + thumbH + 19 }
     private let hintW: CGFloat = 300, hintH: CGFloat = 27, hintGap: CGFloat = 9
 
     private var apps: [NSRunningApplication] = []
     private var counts: [Int] = []
-    private var badges: [Badge] = []
+    private var marks: [Mark] = []
     private var sel = 0
     private var wins: [Win] = []
     private var firstWin = 0
@@ -330,7 +331,7 @@ final class SwitcherView: NSView {
     private var tileRects: [CGRect] = []
     private var thumbRects: [CGRect] = []
 
-    private enum Badge { case none, fullScreen, elsewhere }
+    private enum Mark { case none, fullScreen, elsewhere }
 
     override var isFlipped: Bool { true }
 
@@ -339,7 +340,7 @@ final class SwitcherView: NSView {
         sel = s.sel
         wsel = s.wsel
         counts = apps.map { s.count($0.processIdentifier) }
-        badges = apps.map {
+        marks = apps.map {
             let w = s.windows($0.processIdentifier)
             if w.contains(where: \.fullScreen) { return .fullScreen }
             return !w.isEmpty && !w.contains(where: \.onScreen) ? .elsewhere : .none
@@ -353,7 +354,8 @@ final class SwitcherView: NSView {
         let cardW = wins.isEmpty ? 244 : 2 * cardPad + CGFloat(wins.count) * thumbW + CGFloat(wins.count - 1) * thumbGap
         let w = max(rowW, cardW, hintW) + 2 * margin
         let rowY = margin + cardH + cardGap
-        rowRect = CGRect(x: (w - rowW) / 2, y: rowY, width: rowW, height: tileH + 2 * rowPadY)
+        // Whole points keep the outlines sharp on a 1x display.
+        rowRect = CGRect(x: ((w - rowW) / 2).rounded(), y: rowY, width: rowW, height: tileH + 2 * rowPadY)
         tileRects = apps.indices.map {
             CGRect(x: rowRect.minX + rowPadX + CGFloat($0) * (tileW + tileGap), y: rowY + rowPadY, width: tileW, height: tileH)
         }
@@ -361,135 +363,115 @@ final class SwitcherView: NSView {
         let center = tileRects.indices.contains(sel) ? tileRects[sel].midX : w / 2
         let lo = min(rowRect.minX, (w - cardW) / 2), hi = max(rowRect.maxX - cardW, (w - cardW) / 2)
         let shownH = wins.isEmpty ? cardPad + headerH : cardH
-        cardRect = CGRect(x: min(max(center - cardW / 2, lo), hi), y: rowY - cardGap - shownH, width: cardW, height: shownH)
+        cardRect = CGRect(x: min(max(center - cardW / 2, lo), hi).rounded(), y: rowY - cardGap - shownH, width: cardW, height: shownH)
         thumbRects = wins.indices.map {
             CGRect(x: cardRect.minX + cardPad + CGFloat($0) * (thumbW + thumbGap), y: cardRect.minY + cardPad + headerH, width: thumbW, height: thumbH)
         }
-        hintRect = CGRect(x: (w - hintW) / 2, y: rowRect.maxY + hintGap, width: hintW, height: hintH)
+        hintRect = CGRect(x: ((w - hintW) / 2).rounded(), y: rowRect.maxY + hintGap, width: hintW, height: hintH)
         return CGSize(width: w, height: hintRect.maxY + margin)
     }
 
     override func draw(_: NSRect) {
         guard apps.indices.contains(sel) else { return }
-        card(rowRect, radius: 18)
-        for (i, app) in apps.enumerated() { drawTile(app, tileRects[i], selected: i == sel, badge: badges[i]) }
+        drawPanel(rowRect, flipped: true)
+        for (i, app) in apps.enumerated() { drawTile(app, tileRects[i], selected: i == sel, mark: marks[i]) }
         drawCard(apps[sel], count: counts[sel])
-        card(hintRect, radius: hintH / 2)
+        drawPanel(hintRect, cut: 6, flipped: true)
         drawHint()
     }
 
-    private func drawTile(_ app: NSRunningApplication, _ r: CGRect, selected: Bool, badge: Badge) {
+    private func drawTile(_ app: NSRunningApplication, _ r: CGRect, selected: Bool, mark: Mark) {
         if selected { highlight(r) }
         let size: CGFloat = selected ? 72 : 64
         let icon = CGRect(x: r.midX - size / 2, y: r.minY + 48 - size / 2, width: size, height: size)
         app.icon?.draw(in: icon)
         let corner = CGPoint(x: icon.maxX - 5, y: icon.minY + 6) // icons carry ~8% transparent padding
-        switch badge {
+        switch mark {
         case .fullScreen:
-            NSColor.controlAccentColor.setFill()
-            NSBezierPath(ovalIn: CGRect(x: corner.x - 5, y: corner.y - 5, width: 10, height: 10)).fill()
-        case .elsewhere:
-            glyph("macwindow", in: CGRect(x: corner.x - 8, y: corner.y - 8, width: 16, height: 16), fill: .controlAccentColor)
+            Eva.orange.setFill()
+            CGRect(x: corner.x - 5, y: corner.y - 5, width: 10, height: 10).fill()
+        case .elsewhere: glyph("macwindow", in: CGRect(x: corner.x - 8, y: corner.y - 8, width: 16, height: 16))
         case .none: break
         }
-        let font = selected ? NSFont.systemFont(ofSize: 12, weight: .semibold) : NSFont.systemFont(ofSize: 11)
-        text(app.localizedName ?? "", in: CGRect(x: r.minX + 4, y: r.minY + 84, width: r.width - 8, height: 16), font: font,
-             color: selected ? .labelColor : .secondaryLabelColor, align: .center)
+        write(app.localizedName?.uppercased() ?? "", in: CGRect(x: r.minX + 4, y: r.minY + 84, width: r.width - 8, height: 16),
+              selected ? 12 : 11, selected ? .bold : .regular, selected ? Eva.orange : Eva.dim, shrinkTo: 9, align: .center)
     }
 
     private func drawCard(_ app: NSRunningApplication, count: Int) {
-        card(cardRect, radius: 18)
+        drawPanel(cardRect, flipped: true)
         let x = cardRect.minX + cardPad, top = cardRect.minY + cardPad
         app.icon?.draw(in: CGRect(x: x, y: top + 14, width: 18, height: 18))
         let textW = cardRect.width - 2 * cardPad - 56
         let subtitle = wins.indices.contains(wsel - firstWin) ? wins[wsel - firstWin].title : ""
         let nameY = subtitle.isEmpty ? top + 14 : top + 6
-        text(app.localizedName ?? "", in: CGRect(x: x + 28, y: nameY, width: textW, height: 18), font: .systemFont(ofSize: 13, weight: .semibold), color: .labelColor)
+        write(app.localizedName?.uppercased() ?? "", in: CGRect(x: x + 28, y: nameY, width: textW, height: 18), 13, .bold, Eva.orange, shrinkTo: 10)
         if !subtitle.isEmpty {
-            text(subtitle, in: CGRect(x: x + 28, y: top + 23, width: textW, height: 16), font: .systemFont(ofSize: 11), color: .secondaryLabelColor)
+            write(subtitle, in: CGRect(x: x + 28, y: top + 23, width: textW, height: 16), 11, .regular, Eva.dim)
         }
         let c = CGRect(x: cardRect.maxX - cardPad - 20, y: top + 13, width: 20, height: 20)
-        NSColor.labelColor.withAlphaComponent(0.08).setFill()
-        NSBezierPath(ovalIn: c).fill()
-        text("\(count)", in: c.offsetBy(dx: 0, dy: 3), font: .systemFont(ofSize: 11, weight: .semibold), color: .secondaryLabelColor, align: .center)
+        outline(NSBezierPath(rect: c.insetBy(dx: border / 2, dy: border / 2)), Eva.line)
+        write("\(count)", in: c.insetBy(dx: 3, dy: 0).offsetBy(dx: 0, dy: 3), 11, .semibold, Eva.dim, shrinkTo: 8, align: .center)
 
         for (i, (w, r)) in zip(wins, thumbRects).enumerated() {
-            if i == wsel - firstWin { highlight(r) }
+            let selected = i == wsel - firstWin
+            if selected { highlight(r) }
             let area = CGRect(x: r.minX + 8, y: r.minY + 8, width: r.width - 16, height: 125)
-            NSColor.labelColor.withAlphaComponent(0.05).setFill()
-            NSBezierPath(roundedRect: area, xRadius: 8, yRadius: 8).fill()
+            NSColor.black.setFill()
+            area.fill()
             if let img = w.image {
                 let iw = CGFloat(img.width), ih = CGFloat(img.height)
                 let s = min((area.width - 12) / iw, (area.height - 12) / ih)
                 let ir = CGRect(x: area.midX - iw * s / 2, y: area.midY - ih * s / 2, width: iw * s, height: ih * s)
-                NSGraphicsContext.saveGraphicsState()
-                NSBezierPath(roundedRect: ir, xRadius: 6, yRadius: 6).addClip()
                 NSImage(cgImage: img, size: .zero).draw(in: ir)
-                NSGraphicsContext.restoreGraphicsState()
                 let state = w.fullScreen ? "arrow.up.left.and.arrow.down.right" : w.onScreen ? nil : "macwindow"
-                if let state { glyph(state, in: CGRect(x: ir.minX + 6, y: ir.maxY - 22, width: 16, height: 16), fill: NSColor.black.withAlphaComponent(0.45)) }
+                if let state { glyph(state, in: CGRect(x: (ir.minX + 6).rounded(), y: (ir.maxY - 22).rounded(), width: 16, height: 16)) }
             } else {
                 app.icon?.draw(in: CGRect(x: area.midX - 24, y: area.midY - 24, width: 48, height: 48))
             }
-            text(w.title, in: CGRect(x: r.minX + 8, y: r.minY + 139, width: r.width - 16, height: 16),
-                 font: .systemFont(ofSize: 11, weight: .semibold), color: .labelColor, align: .center)
+            write(w.title, in: CGRect(x: r.minX + 8, y: r.minY + 139, width: r.width - 16, height: 16),
+                  11, selected ? .bold : .regular, selected ? Eva.orange : Eva.dim, align: .center)
         }
     }
 
     private func drawHint() {
-        let dim: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor]
-        let key: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 11, weight: .semibold), .foregroundColor: NSColor.labelColor]
-        func part(_ label: String, _ keys: String) -> NSAttributedString {
-            let s = NSMutableAttributedString(string: label + "  ", attributes: dim)
-            s.append(NSAttributedString(string: keys, attributes: key))
-            return s
-        }
-        let left = part("Apps", "⌘Tab"), right = part("Windows", "⌘ `")
+        func part(_ name: String, _ keys: String) -> NSAttributedString { text(name + "  ", 11, .regular, Eva.dim) + text(keys, 11, .bold, Eva.orange) }
+        let left = part("APPS", "⌘TAB"), right = part("WINDOWS", "⌘ `")
         let mid = hintRect.midX, y = hintRect.midY - left.size().height / 2
         left.draw(at: CGPoint(x: mid - 14 - left.size().width, y: y))
         right.draw(at: CGPoint(x: mid + 14, y: y))
-        NSColor.separatorColor.setFill()
-        CGRect(x: mid - 0.5, y: hintRect.minY + 7, width: 1, height: hintH - 14).fill()
-    }
-
-    private func card(_ r: CGRect, radius: CGFloat) {
-        let path = NSBezierPath(roundedRect: r, xRadius: radius, yRadius: radius)
-        NSGraphicsContext.saveGraphicsState()
-        let shadow = NSShadow()
-        shadow.shadowBlurRadius = 14
-        shadow.shadowOffset = NSSize(width: 0, height: -3)
-        shadow.shadowColor = NSColor.black.withAlphaComponent(0.14)
-        shadow.set()
-        cardFill.setFill()
-        path.fill()
-        NSGraphicsContext.restoreGraphicsState()
-        NSColor.separatorColor.setStroke()
-        path.lineWidth = 0.5
-        path.stroke()
+        Eva.line.setFill()
+        CGRect(x: mid, y: hintRect.minY + 7, width: 1, height: hintH - 14).fill()
     }
 
     private func highlight(_ r: CGRect) {
-        let path = NSBezierPath(roundedRect: r.insetBy(dx: 0.75, dy: 0.75), xRadius: 12, yRadius: 12)
-        NSColor.controlAccentColor.withAlphaComponent(0.14).setFill()
-        path.fill()
-        NSColor.controlAccentColor.withAlphaComponent(0.85).setStroke()
-        path.lineWidth = 1.5
-        path.stroke()
+        Eva.orange.withAlphaComponent(0.13).setFill()
+        r.fill(using: .sourceOver)
+        outline(NSBezierPath(rect: r.insetBy(dx: border / 2, dy: border / 2)), Eva.orange)
     }
 
-    private func glyph(_ symbol: String, in r: CGRect, fill: NSColor) {
-        fill.setFill()
-        NSBezierPath(roundedRect: r, xRadius: 4, yRadius: 4).fill()
-        let cfg = NSImage.SymbolConfiguration(pointSize: 8, weight: .bold).applying(.init(paletteColors: [.white]))
+    private func glyph(_ symbol: String, in r: CGRect) {
+        Eva.orange.setFill()
+        r.fill()
+        let cfg = NSImage.SymbolConfiguration(pointSize: 8, weight: .bold).applying(.init(paletteColors: [.black]))
         guard let img = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(cfg) else { return }
         img.draw(in: CGRect(x: r.midX - img.size.width / 2, y: r.midY - img.size.height / 2, width: img.size.width, height: img.size.height))
     }
 
-    private func text(_ s: String, in r: CGRect, font: NSFont, color: NSColor, align: NSTextAlignment = .left) {
+    // Text too wide for its box first shrinks, down to `least`, then loses its middle.
+    private func write(_ s: String, in r: CGRect, _ size: CGFloat, _ weight: NSFont.Weight, _ c: NSColor, shrinkTo least: CGFloat? = nil, align: NSTextAlignment = .left) {
         let para = NSMutableParagraphStyle()
         para.alignment = align
         para.lineBreakMode = .byTruncatingMiddle
-        (s as NSString).draw(in: r, withAttributes: [.font: font, .foregroundColor: color, .paragraphStyle: para])
+        var font = mono(size, weight), r = r
+        if let least {
+            let w = (s as NSString).size(withAttributes: [.font: font]).width
+            if w > r.width {
+                let full = font.ascender
+                font = mono(max(least, (size * r.width / w * 2).rounded(.down) / 2), weight)
+                r.origin.y += (full - font.ascender).rounded() // same baseline as its neighbors
+            }
+        }
+        (s as NSString).draw(in: r, withAttributes: [.font: font, .foregroundColor: c, .paragraphStyle: para])
     }
 
     override func acceptsFirstMouse(for _: NSEvent?) -> Bool { true }
@@ -499,9 +481,4 @@ final class SwitcherView: NSView {
         if let i = tileRects.firstIndex(where: { $0.contains(p) }) { Switcher.shared.select(i) }
         else if let i = thumbRects.firstIndex(where: { $0.contains(p) }) { Switcher.shared.selectWindow(firstWin + i) }
     }
-}
-
-private let cardFill = NSColor(name: nil) {
-    $0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        ? NSColor(white: 0.16, alpha: 0.97) : NSColor(white: 0.995, alpha: 0.97)
 }

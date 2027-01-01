@@ -25,7 +25,7 @@ let menuBarIcon: NSImage = {
     return img
 }()
 
-// Stay awake's glint, the icon's four-point star in icy blue. It sits on top of the template icon, which keeps
+// Stay awake's glint, the icon's four-point star in orange. It sits on top of the template icon, which keeps
 // macOS's own tinting, and twinkles in once when switched on; Core Animation runs that, so nothing ticks afterwards.
 private final class Glint: NSView {
     private let star = CAShapeLayer()
@@ -50,13 +50,12 @@ private final class Glint: NSView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    // Deeper blue on a light menu bar, lighter on a dark one, so it reads on either.
+    // Darker on a light menu bar, brighter on a dark one, so it reads on either.
     override func viewDidChangeEffectiveAppearance() {
         let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        star.fillColor = (dark ? NSColor(red: 0.49, green: 0.78, blue: 0.96, alpha: 1)
-                               : NSColor(red: 0.18, green: 0.56, blue: 0.85, alpha: 1)).cgColor
+        star.fillColor = (dark ? Eva.orange : color("b85a00")).cgColor
         CATransaction.commit()
     }
 
@@ -105,8 +104,30 @@ private func bytes(_ v: Double) -> (String, String) {
     return (String(format: v < 9.95 && u > 0 ? "%.1f" : "%.0f", v), ["B", "KB", "MB", "GB", "TB"][u])
 }
 
+// Where a temperature in °C stops being fine.
+private let warmAt = 80.0, hotAt = 95.0
+
+private enum Heat {
+    case fine, warm, hot
+
+    init(_ t: Double) { self = t >= hotAt ? .hot : t >= warmAt ? .warm : .fine }
+
+    var color: NSColor {
+        switch self {
+        case .fine: Eva.green
+        case .warm: Eva.orange
+        case .hot: Eva.red
+        }
+    }
+}
+
 private final class KeyPanel: NSPanel {
     override var canBecomeKey: Bool { true }
+}
+
+// The panel's own shape. The rest of its window is clear, so the shadow follows the cut corners.
+private final class Backdrop: NSView {
+    override func draw(_: NSRect) { drawPanel(bounds, fill: .black) }
 }
 
 // The menu bar popover. A plain panel that only closes on an outside click, Esc or the icon,
@@ -121,18 +142,18 @@ final class Tray: NSObject {
     private var shown = false
     private let cpu = label("–", size: 22, weight: .bold)
     private let gpu = label("–", size: 22, weight: .bold)
-    private let cpuLoad = (bar: NSProgressIndicator(), text: label("–", size: 11, color: .secondaryLabelColor))
-    private let gpuLoad = (bar: NSProgressIndicator(), text: label("–", size: 11, color: .secondaryLabelColor))
+    private let cpuLoad = (bar: Meter(), text: label("–", size: 11, color: Eva.dim))
+    private let gpuLoad = (bar: Meter(), text: label("–", size: 11, color: Eva.dim))
     private let memory = label("–", size: 22, weight: .bold)
-    private let memoryUsed = (bar: NSProgressIndicator(), text: label("–", size: 11, color: .secondaryLabelColor))
+    private let memoryUsed = (bar: Meter(), text: label("–", size: 11, color: Eva.dim))
     private let memoryParts = ["App", "Wired", "Compressed", "Cached", "Swap", "Pressure"].map { ($0, label("–", size: 13, weight: .semibold)) }
     private let disk = label("–", size: 22, weight: .bold)
-    private let diskUsed = (bar: NSProgressIndicator(), text: label("–", size: 11, color: .secondaryLabelColor))
+    private let diskUsed = (bar: Meter(), text: label("–", size: 11, color: Eva.dim))
     private let down = label("–", size: 22, weight: .bold)
-    private let up = label("–", size: 11, color: .secondaryLabelColor)
+    private let up = label("–", size: 11, color: Eva.dim)
     private let reads = DispatchQueue(label: "floe.stats", qos: .userInitiated)
-    private let awake = NSSwitch()
-    private let awakeLocked = NSSwitch()
+    private lazy var awake = Switch(target: self, action: #selector(awakeChanged))
+    private lazy var awakeLocked = Switch(target: self, action: #selector(awakeLockedChanged))
     private let permissionText = note("")
     private var permissionCard: NSView!
     private var monitors: [Any] = []
@@ -146,22 +167,13 @@ final class Tray: NSObject {
         p.backgroundColor = .clear
         p.hasShadow = true
         p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
-        let fx = NSVisualEffectView()
-        fx.material = .menu
-        fx.state = .active
-        // A layer corner radius doesn't clip the behind-window blur; a mask image does, and the shadow follows it.
-        fx.maskImage = roundedMask(radius: 14)
-        let content = makeContent()
-        content.translatesAutoresizingMaskIntoConstraints = false
-        fx.addSubview(content)
-        NSLayoutConstraint.activate([
-            content.topAnchor.constraint(equalTo: fx.topAnchor),
-            content.leadingAnchor.constraint(equalTo: fx.leadingAnchor),
-            content.trailingAnchor.constraint(equalTo: fx.trailingAnchor),
-            content.bottomAnchor.constraint(equalTo: fx.bottomAnchor),
-            content.widthAnchor.constraint(equalToConstant: 300),
-        ])
-        p.contentView = fx
+        p.appearance = NSAppearance(named: .darkAqua)
+        p.colorSpace = .sRGB // as in the switcher
+        let root = Backdrop(), content = makeContent()
+        pin(content, in: root)
+        content.widthAnchor.constraint(equalToConstant: 340).isActive = true
+        pin(Scanlines(cut: 12), in: root)
+        p.contentView = root
         return p
     }()
 
@@ -268,31 +280,30 @@ final class Tray: NSObject {
             let ct = Temps.cpu, gt = Temps.gpu, u = Usage.read(), m = Usage.memory, d = readDisk ? Usage.disk : nil
             DispatchQueue.main.async {
                 for (field, t) in [(self.cpu, ct), (self.gpu, gt)] {
-                    field.stringValue = t.map { String(format: "%.0f °C", $0) } ?? "–"
+                    self.show(field, t.map { String(format: "%.0f °C", $0) } ?? "–", t.map(Heat.init))
                 }
                 for (load, v) in [(self.cpuLoad, u.cpu), (self.gpuLoad, u.gpu)] {
-                    load.bar.doubleValue = v ?? 0
+                    load.bar.value = v ?? 0
                     load.text.stringValue = v.map { String(format: "%.0f%%", $0) } ?? "–"
                 }
                 if let m {
                     // RAM in binary gigabytes, as macOS sizes it: 16 GB, not 17.2.
                     let gb = { (v: Double) in v / 1_073_741_824 }
                     self.show(self.memory, (String(format: "%.1f", gb(m.used)), "GB"), String(format: " of %.0f GB", gb(m.total)))
-                    self.memoryUsed.bar.doubleValue = m.used / m.total * 100
+                    self.memoryUsed.bar.value = m.used / m.total * 100
                     self.memoryUsed.text.stringValue = String(format: "%.0f%%", m.used / m.total * 100)
                     let size = { (v: Double) in v < 1_073_741_824 ? String(format: "%.0f MB", v / 1_048_576) : String(format: "%.1f GB", gb(v)) }
                     for (part, v) in zip(self.memoryParts, [m.app, m.wired, m.compressed, m.cached, m.swap]) { part.1.stringValue = size(v) }
-                    let (level, color): (String, NSColor) = switch m.pressure {
-                    case 4: ("Critical", .systemRed)
-                    case 2: ("Warning", .systemOrange)
-                    default: ("Normal", .systemGreen)
+                    let (level, heat): (String, Heat) = switch m.pressure {
+                    case 4: ("Critical", .hot)
+                    case 2: ("Warning", .warm)
+                    default: ("Normal", .fine)
                     }
-                    self.memoryParts[5].1.stringValue = level
-                    self.memoryParts[5].1.textColor = color
+                    self.show(self.memoryParts[5].1, level, heat)
                 }
                 if let d {
                     self.show(self.disk, bytes(d.free), " free")
-                    self.diskUsed.bar.doubleValue = (1 - d.free / d.total) * 100
+                    self.diskUsed.bar.value = (1 - d.free / d.total) * 100
                     self.diskUsed.text.stringValue = String(format: "%.0f%%", (1 - d.free / d.total) * 100)
                 }
                 self.show(self.down, u.down.map(bytes), "/s")
@@ -301,51 +312,52 @@ final class Tray: NSObject {
         }
     }
 
+    // Colored by state. Warm and hot are filled, so trouble is what you see first.
+    private func show(_ field: NSTextField, _ s: String, _ heat: Heat?) {
+        field.stringValue = s.uppercased()
+        field.cell?.setAccessibilityValue(s)
+        field.drawsBackground = heat == .warm || heat == .hot
+        field.backgroundColor = heat?.color
+        field.textColor = field.drawsBackground ? .black : heat?.color ?? Eva.text
+    }
+
     // A big number with its unit in small type, so speeds and sizes fit the tile.
     private func show(_ field: NSTextField, _ v: (String, String)?, _ suffix: String) {
         guard let (n, unit) = v else { return field.stringValue = "–" }
-        let s = NSMutableAttributedString(string: n, attributes: [.font: field.font!, .foregroundColor: NSColor.labelColor])
-        s.append(NSAttributedString(string: " " + unit + suffix, attributes: [
-            .font: NSFont.systemFont(ofSize: 13, weight: .semibold), .foregroundColor: NSColor.secondaryLabelColor]))
-        field.attributedStringValue = s
+        field.attributedStringValue = text(n, 22, .bold) + text(" " + unit + suffix, 13, .semibold, Eva.dim)
     }
 
     private func makeContent() -> NSView {
-        func meter(_ load: (bar: NSProgressIndicator, text: NSTextField)) -> NSView {
-            load.bar.isIndeterminate = false
-            load.bar.controlSize = .small
-            load.bar.maxValue = 100
-            load.text.font = .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
+        func meter(_ load: (bar: Meter, text: NSTextField)) -> NSView {
             load.text.alignment = .right
             load.text.widthAnchor.constraint(equalToConstant: 32).isActive = true
             return stack([load.bar, load.text], vertical: false, spacing: 6)
         }
-        func tile(_ icon: String, _ name: String, _ value: NSView, _ footer: NSView, fill: Bool = true, detail: NSView? = nil) -> NSView {
-            let head = stack([symbol(icon, size: 11), label(name, size: 12, color: .secondaryLabelColor)], vertical: false, spacing: 4)
+        func tile(_ icon: String, _ title: String, _ value: NSView, _ footer: NSView, fill: Bool = true, detail: NSView? = nil) -> NSView {
+            let head = stack([symbol(icon, size: 11), name(title, size: 11, weight: .medium, color: Eva.orange)], vertical: false, spacing: 4)
             let body = stack([head, value, footer] + (detail.map { [$0] } ?? []), spacing: 4, align: .centerX)
             body.setCustomSpacing(8, after: value)
             body.setCustomSpacing(12, after: footer)
             if fill { footer.widthAnchor.constraint(equalTo: body.widthAnchor).isActive = true }
             detail?.widthAnchor.constraint(equalTo: body.widthAnchor).isActive = true
-            return Card(body, inset: 10, fill: NSColor.labelColor.withAlphaComponent(0.05), radius: 8, border: false)
+            return Panel(body, inset: 10, cut: 0)
         }
         // Each row splits its width equally between its tiles.
-        func card(_ title: String, _ rows: [[NSView]]) -> NSView {
+        func card(_ kanji: String, _ title: String, _ rows: [[NSView]]) -> NSView {
             let rows = rows.map { tiles -> NSView in
                 let row = stack(tiles, vertical: false, spacing: 8)
                 row.distribution = .fillEqually
                 return row
             }
-            let s = stack([label(title, size: 12, weight: .semibold)] + rows, spacing: 8)
+            let s = stack([heading(kanji, title)] + rows, spacing: 8)
             s.setCustomSpacing(10, after: s.arrangedSubviews[0])
             stretch(s)
-            return Card(s)
+            return Panel(s)
         }
         // Memory's breakdown: two rows of three small figures under its bar.
         func breakdown() -> NSView {
-            let cells = memoryParts.map { name, value -> NSView in
-                value.font = .monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
-                return stack([value, label(name, size: 11, color: .secondaryLabelColor)], spacing: 1, align: .centerX)
+            let cells = memoryParts.map { part, value in
+                stack([value, name(part, size: 10, color: Eva.dim)], spacing: 1, align: .centerX)
             }
             let rows = [Array(cells[0..<3]), Array(cells[3...])].map { row -> NSView in
                 let s = stack(row, vertical: false, spacing: 4)
@@ -356,40 +368,31 @@ final class Tray: NSObject {
             stretch(s)
             return s
         }
-        for v in [cpu, gpu, memory, disk, down] { v.font = .monospacedDigitSystemFont(ofSize: 22, weight: .bold) }
-        up.font = .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
-        let temps = card("Temperature and usage", [
+        let temps = card("温度", "Temperature and usage", [
             [tile("cpu", "CPU", cpu, meter(cpuLoad)), tile("square.3.layers.3d", "GPU", gpu, meter(gpuLoad))],
             [tile("memorychip", "Memory", memory, meter(memoryUsed), detail: breakdown())],
         ])
-        let io = card("Storage and network", [[
+        let io = card("記憶・通信", "Storage and network", [[
             tile("internaldrive", "SSD", disk, meter(diskUsed)),
             tile("network", "Network", stack([symbol("arrow.down", size: 12), down], vertical: false, spacing: 3),
                  stack([symbol("arrow.up", size: 9), up], vertical: false, spacing: 3), fill: false),
         ]])
 
-        awake.target = self
-        awake.action = #selector(awakeChanged)
-        awake.controlSize = .small
-        let awakeRow = featureRow("cup.and.heat.waves.fill", "Stay awake", note("Display and Mac won't sleep."), awake, tint: .systemBrown)
-        awakeLocked.target = self
-        awakeLocked.action = #selector(awakeLockedChanged)
-        awakeLocked.controlSize = .small
-        let awakeLockedRow = featureRow("lock.fill", "Stay awake when locked", note("Mac runs with the screen off."), awakeLocked, tint: .systemBrown)
+        let awakeRow = featureRow("cup.and.heat.waves.fill", "Stay awake", note("Display and Mac won't sleep."), awake)
+        let awakeLockedRow = featureRow("lock.fill", "Stay awake when locked", note("Mac runs with the screen off."), awakeLocked)
         let awakeRows = stack([awakeRow, divider(), awakeLockedRow], spacing: 9)
         stretch(awakeRows)
 
-        let review = FlatButton("Review", primary: true, height: 24, target: self, action: #selector(settings))
-        review.widthAnchor.constraint(equalToConstant: 64).isActive = true
-        permissionCard = Card(featureRow("exclamationmark.triangle.fill", "Permissions needed", permissionText, review, tint: .systemOrange), inset: 10)
+        let review = Chip("", "Review", primary: true, height: 24, target: self, action: #selector(settings))
+        permissionCard = Panel(featureRow("exclamationmark.triangle.fill", "Permissions needed", permissionText, review), inset: 10)
 
         let buttons = stack([
-            FlatButton("Settings", symbol: "gearshape", target: self, action: #selector(settings)),
-            FlatButton("Quit", symbol: "power", target: NSApp, action: #selector(NSApplication.terminate)),
+            Chip("設定", "Settings", target: self, action: #selector(settings)),
+            Chip("終了", "Quit", target: NSApp, action: #selector(NSApplication.terminate)),
         ], vertical: false, spacing: 8)
         buttons.distribution = .fillEqually
 
-        let root = stack([sectionTitle("System"), temps, io, Card(awakeRows, inset: 10), permissionCard, buttons], spacing: 8)
+        let root = stack([sectionTitle("監視", "System"), temps, io, Panel(awakeRows, inset: 10), permissionCard, buttons], spacing: 8)
         root.edgeInsets = NSEdgeInsets(top: 10, left: 10, bottom: 10, right: 10)
         for v in root.arrangedSubviews { v.widthAnchor.constraint(equalTo: root.widthAnchor, constant: -20).isActive = true }
         return root
