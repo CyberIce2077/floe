@@ -15,7 +15,17 @@ extension AXUIElement {
     }
 
     var windows: [AXUIElement] { self.get(kAXWindowsAttribute) ?? [] }
-    var standardWindows: [AXUIElement] { windows.filter { $0.get(kAXSubroleAttribute) == kAXStandardWindowSubrole } }
+
+    // An app's real windows. macOS calls a standard window a dialog while it's minimized or its app is hidden.
+    // nil means AX failed (app busy), not that it has no windows.
+    var standardWindows: [AXUIElement]? {
+        let all: [AXUIElement]? = get(kAXWindowsAttribute)
+        return all?.filter {
+            let subrole: String? = $0.get(kAXSubroleAttribute)
+            return subrole == kAXStandardWindowSubrole
+                || subrole == kAXDialogSubrole && ($0.get(kAXMinimizedAttribute) == true || get(kAXHiddenAttribute) == true)
+        }
+    }
 
     var windowID: CGWindowID {
         var id: CGWindowID = 0

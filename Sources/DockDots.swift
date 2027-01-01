@@ -68,10 +68,9 @@ final class DockDots {
 
     // AX lists every open window on the current Spaces, minimized and hidden ones too.
     private func hasWindowHere(_ pid: pid_t) -> Bool {
-        let windows: [AXUIElement]? = AXUIElementCreateApplication(pid).get(kAXWindowsAttribute)
-        // nil means AX failed (app busy), not that it has no windows: keep the dot as it was.
-        guard let windows else { return had[pid] ?? false }
-        return windows.contains { $0.get(kAXSubroleAttribute) == kAXStandardWindowSubrole }
+        // When AX fails, keep the dot as it was.
+        guard let windows = AXUIElementCreateApplication(pid).standardWindows else { return had[pid] ?? false }
+        return !windows.isEmpty
     }
 
     // Same rules as the switcher: a real window has a title. Titles need Screen Recording; without it, only the current Spaces count.

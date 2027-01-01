@@ -163,7 +163,7 @@ final class Switcher {
         if app.isHidden { app.unhide() }
         let ax = AXUIElementCreateApplication(app.processIdentifier)
         // Like ⌥ on native ⌘Tab: bring back a minimized window if that's all the app has.
-        let all = ax.standardWindows
+        let all = ax.standardWindows ?? []
         if !all.isEmpty, all.allSatisfy({ $0.get(kAXMinimizedAttribute) == true }) {
             all[0].set(kAXMinimizedAttribute, kCFBooleanFalse)
         }
@@ -178,7 +178,7 @@ final class Switcher {
             var result = [Int](repeating: 0, count: pids.count)
             result.withUnsafeMutableBufferPointer { buf in
                 DispatchQueue.concurrentPerform(iterations: pids.count) { i in
-                    buf[i] = AXUIElementCreateApplication(pids[i]).standardWindows.count
+                    buf[i] = AXUIElementCreateApplication(pids[i]).standardWindows?.count ?? 0
                 }
             }
             DispatchQueue.main.async { [self] in
