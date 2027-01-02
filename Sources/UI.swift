@@ -73,10 +73,11 @@ func + (a: NSAttributedString, b: NSAttributedString) -> NSAttributedString {
 }
 
 // A section's name. VoiceOver gets only the English, as in name().
-func heading(_ kanji: String, _ name: String) -> NSTextField {
-    guard eva else { return label(name, size: 12, weight: .semibold) }
+func heading(_ kanji: String, _ name: String, size: CGFloat = 12) -> NSTextField {
+    guard eva else { return label(name, size: size, weight: .semibold) }
     let l = NSTextField(labelWithAttributedString: text(kanji + " ", 11, .semibold, Eva.ember) + text(name.uppercased(), 11, .bold, Eva.orange))
     l.cell?.setAccessibilityValue(name)
+    steady(l, size)
     return l
 }
 
@@ -213,9 +214,9 @@ final class Meter: NSView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: eva ? 8 : NSView.noIntrinsicMetric) }
+    override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: eva ? 12 : NSView.noIntrinsicMetric) }
 
-    override func draw(_: NSRect) { if eva { drawMeter(bounds, value, Eva.blue, segments: max(10, Int(bounds.width / 9))) } }
+    override func draw(_: NSRect) { if eva { drawMeter(bounds.insetBy(dx: 0, dy: 2), value, Eva.blue, segments: max(10, Int(bounds.width / 9))) } }
 }
 
 // Shows the hand over a control. Cursor rects do that too, but only in the active app's key window, and a menu bar app's windows
@@ -441,17 +442,27 @@ func dress(_ w: NSWindow, _ content: NSView) {
     }
 }
 
-func label(_ s: String, size: CGFloat = eva ? 12 : 13, weight: NSFont.Weight = .regular, color: NSColor = Ink.text) -> NSTextField {
+// A theme repaints, it never resizes: a line in Eva's font is as tall as one in macOS's at Classic's `size`.
+func steady(_ l: NSTextField, _ size: CGFloat) {
+    guard eva else { return }
+    let classic = NSTextField(labelWithString: "0")
+    classic.font = .systemFont(ofSize: size)
+    l.heightAnchor.constraint(equalToConstant: classic.intrinsicContentSize.height).isActive = true
+}
+
+// `size` is Classic's. Eva's font is wider, so it's a point smaller where the text is 13, or `evaSize`.
+func label(_ s: String, size: CGFloat = 13, evaSize: CGFloat? = nil, weight: NSFont.Weight = .regular, color: NSColor = Ink.text) -> NSTextField {
     let l = NSTextField(labelWithString: s)
-    l.font = face(size, weight)
+    l.font = face(eva ? evaSize ?? (size == 13 ? 12 : size) : size, weight)
     l.textColor = color
+    steady(l, size)
     return l
 }
 
 // In Eva a name is drawn in capitals, but VoiceOver gets it in normal case: it may spell capitals out.
 // For a text field or a button it asks the cell, not the view.
-func name(_ s: String, size: CGFloat = eva ? 12 : 13, weight: NSFont.Weight = .regular, color: NSColor = Ink.text) -> NSTextField {
-    let l = label(eva ? s.uppercased() : s, size: size, weight: weight, color: color)
+func name(_ s: String, size: CGFloat = 13, evaSize: CGFloat? = nil, weight: NSFont.Weight = .regular, color: NSColor = Ink.text) -> NSTextField {
+    let l = label(eva ? s.uppercased() : s, size: size, evaSize: evaSize, weight: weight, color: color)
     l.cell?.setAccessibilityValue(s)
     return l
 }
@@ -522,6 +533,7 @@ func rowGlyph(_ icon: String, _ tint: NSColor) -> NSView {
     if eva {
         let img = symbol(icon, size: 15)
         img.widthAnchor.constraint(equalToConstant: 24).isActive = true
+        img.heightAnchor.constraint(equalToConstant: 24).isActive = true
         return img
     }
     let box = NSBox(), img = symbol(icon, size: 12, color: .white)
@@ -551,7 +563,7 @@ func featureRow(_ icon: String, _ title: String, _ detail: NSTextField, _ access
 }
 
 func sectionTitle(_ kanji: String, _ name: String) -> NSView {
-    let pad = stack([eva ? heading(kanji, name) : label(name.uppercased(), size: 11, weight: .semibold, color: Ink.dim)])
+    let pad = stack([eva ? heading(kanji, name, size: 11) : label(name.uppercased(), size: 11, weight: .semibold, color: Ink.dim)])
     pad.edgeInsets = NSEdgeInsets(top: 4, left: 4, bottom: 0, right: 0)
     return pad
 }

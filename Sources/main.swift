@@ -50,12 +50,12 @@ final class App: NSObject, NSApplicationDelegate {
         Theme.showIcon(switched: true)
         tray.close()
         tray = Tray(tray.item)
-        let corner = settings.close()
+        let frame = settings.close()
         settings = Settings()
         connect()
         DockDots.shared.redraw()
         apply()
-        settings.show(at: corner)
+        settings.show(in: frame)
     }
 
     func applicationWillTerminate(_: Notification) {

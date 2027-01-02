@@ -175,7 +175,7 @@ final class Tray: NSObject {
         p.hasShadow = true
         p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
         let content = makeContent()
-        content.widthAnchor.constraint(equalToConstant: eva ? 340 : 300).isActive = true
+        content.widthAnchor.constraint(equalToConstant: 300).isActive = true
         if eva {
             p.appearance = NSAppearance(named: .darkAqua)
             p.colorSpace = .sRGB // as in the switcher
@@ -195,10 +195,9 @@ final class Tray: NSObject {
     }()
 
     // A theme change makes a new Tray, which takes over the old one's place in the menu bar.
-    init(_ item: NSStatusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)) {
+    init(_ item: NSStatusItem = NSStatusBar.system.statusItem(withLength: 24)) { // the icon, and a point each side for the glint
         self.item = item
         super.init()
-        item.length = eva ? 24 : NSStatusItem.squareLength // Eva's frame, and a point each side for the glint
         if #available(macOS 27, *) {
             // The menu bar opens and closes the panel like one of its menus, and draws the icon's highlight.
             item.expandedInterfaceDelegate = self
@@ -230,8 +229,8 @@ final class Tray: NSObject {
         awakeLocked.state = locked ? .on : .off
         permissionCard.isHidden = missing.isEmpty
         permissionText.stringValue = missing.contains(.accessibility)
-            ? "Allow Accessibility to turn on ⌘Tab, scrolling and windows."
-            : "Allow Screen Recording for window previews."
+            ? "Allow Accessibility\nfor ⌘Tab, scrolling\nand windows." // broken by hand, so it's as tall in both themes
+            : "Allow Screen\nRecording for\nwindow previews."
         if panel.isVisible { place() }
     }
 
@@ -346,7 +345,7 @@ final class Tray: NSObject {
     // A big number with its unit in small type, so speeds and sizes fit the tile.
     private func show(_ field: NSTextField, _ v: (String, String)?, _ suffix: String) {
         guard let (n, unit) = v else { return field.stringValue = "–" }
-        field.attributedStringValue = text(n, 22, .bold) + text(" " + unit + suffix, 13, .semibold, Ink.dim)
+        field.attributedStringValue = text(n, 22, .bold) + text(" " + unit + suffix, eva ? 11 : 13, .semibold, Ink.dim)
     }
 
     private func makeContent() -> NSView {
@@ -356,7 +355,7 @@ final class Tray: NSObject {
             return stack([load.bar, load.text], vertical: false, spacing: 6)
         }
         func tile(_ icon: String, _ title: String, _ value: NSView, _ footer: NSView, fill: Bool = true, detail: NSView? = nil) -> NSView {
-            let head = stack([symbol(icon, size: 11), name(title, size: eva ? 11 : 12, weight: eva ? .medium : .regular, color: eva ? Eva.orange : Ink.dim)], vertical: false, spacing: 4)
+            let head = stack([symbol(icon, size: 11), name(title, size: 12, evaSize: 11, weight: eva ? .medium : .regular, color: eva ? Eva.orange : Ink.dim)], vertical: false, spacing: 4)
             let body = stack([head, value, footer] + (detail.map { [$0] } ?? []), spacing: 4, align: .centerX)
             body.setCustomSpacing(8, after: value)
             body.setCustomSpacing(12, after: footer)
@@ -379,7 +378,7 @@ final class Tray: NSObject {
         // Memory's breakdown: two rows of three small figures under its bar.
         func breakdown() -> NSView {
             let cells = memoryParts.map { part, value in
-                stack([value, name(part, size: eva ? 10 : 11, color: Ink.dim)], spacing: 1, align: .centerX)
+                stack([value, name(part, size: 11, evaSize: 10, color: Ink.dim)], spacing: 1, align: .centerX)
             }
             let rows = [Array(cells[0..<3]), Array(cells[3...])].map { row -> NSView in
                 let s = stack(row, vertical: false, spacing: 4)
@@ -400,8 +399,8 @@ final class Tray: NSObject {
                  stack([symbol("arrow.up", size: 9), up], vertical: false, spacing: 3), fill: false),
         ]])
 
-        let awakeRow = featureRow("cup.and.heat.waves.fill", "Stay awake", note("Display and Mac won't sleep."), awake, tint: .systemBrown)
-        let awakeLockedRow = featureRow("lock.fill", "Stay awake when locked", note("Mac runs with the screen off."), awakeLocked, tint: .systemBrown)
+        let awakeRow = featureRow("cup.and.heat.waves.fill", "Stay awake", note("Display and Mac stay on."), awake, tint: .systemBrown)
+        let awakeLockedRow = featureRow("lock.fill", "Stay awake when locked", note("Runs with the screen off."), awakeLocked, tint: .systemBrown)
         let awakeRows = stack([awakeRow, divider(), awakeLockedRow], spacing: 9)
         stretch(awakeRows)
 

@@ -314,11 +314,8 @@ func hasSpace(_ id: CGWindowID, _ mask: Int32 = allSpaces) -> Bool {
 
 final class SwitcherView: NSView {
     // Metrics in points.
-    private let margin: CGFloat = 20, tileH: CGFloat = 104, cardGap: CGFloat = 11
-    private var tileW: CGFloat { eva ? 104 : 100 }
-    private var tileGap: CGFloat { eva ? 10 : 14 }
-    private var rowPadX: CGFloat { eva ? 12 : 8 }
-    private var rowPadY: CGFloat { eva ? 6 : 4 }
+    private let margin: CGFloat = 20, tileW: CGFloat = 100, tileH: CGFloat = 104, tileGap: CGFloat = 14
+    private let rowPadX: CGFloat = 8, rowPadY: CGFloat = 4, cardGap: CGFloat = 11
     private let cardPad: CGFloat = 12, headerH: CGFloat = 47, thumbW: CGFloat = 220, thumbH: CGFloat = 161, thumbGap: CGFloat = 10
     private var cardH: CGFloat { cardPad + headerH + thumbH + 19 }
     private let hintW: CGFloat = 300, hintH: CGFloat = 27, hintGap: CGFloat = 9

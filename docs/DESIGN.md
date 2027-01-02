@@ -48,6 +48,10 @@ each display, they can flicker between two shades after moving to another one.
 The system's monospaced font everywhere: readings 22 bold, names 12 bold, section labels 11 bold, details 11 regular.
 Mono is wide, so in the switcher an app's name shrinks (to 9 points in the row, 10 in the card) before it loses its middle.
 
+A theme repaints, it never resizes: every window is the same size in both. Classic sets the sizes and Eva fits in them, with
+text a point smaller. `steady()` makes a line of it as tall as Classic's. Notes are short enough for one line in both, or
+broken by hand.
+
 ## Pieces
 
 | Piece | Look |

@@ -29,25 +29,25 @@ final class Settings: NSObject {
     // Features that need Accessibility: their switch, lock and detail line.
     private var gated: [(sw: OnOff, lock: NSView, note: NSTextField, detail: String)] = []
 
-    // `corner` is where the window's top left goes: a theme change builds it again in the same place.
-    func show(at corner: NSPoint? = nil) {
+    // A theme change builds the window again, in the same `frame`.
+    func show(in frame: NSRect? = nil) {
         if window == nil { window = makeWindow() }
         refresh()
-        fit((window?.screen ?? NSScreen.main)?.visibleFrame.height ?? 800)
-        if let corner, let window {
+        fit(frame?.height ?? (window?.screen ?? NSScreen.main)?.visibleFrame.height ?? 800)
+        if let frame, let window {
             window.layoutIfNeeded()
-            window.setFrameTopLeftPoint(corner)
+            window.setFrameOrigin(frame.origin)
         }
         NSApp.activate()
         window?.makeKeyAndOrderFront(nil)
         window?.orderFrontRegardless() // activation can be refused; never open behind other windows
     }
 
-    // Closes the window, and says where its top left was.
-    func close() -> NSPoint? {
+    // Closes the window, and says where it was.
+    func close() -> NSRect? {
         guard let window, window.isVisible else { return nil }
         window.orderOut(nil)
-        return NSPoint(x: window.frame.minX, y: window.frame.maxY)
+        return window.frame
     }
 
     func refresh() {
@@ -102,7 +102,7 @@ final class Settings: NSObject {
             permissionViews[p] = (allowed, allow)
             let status = NSStackView()
             status.setViews([allowed, allow], in: .trailing)
-            status.widthAnchor.constraint(equalToConstant: eva ? 96 : 84).isActive = true // same column whatever the state
+            status.widthAnchor.constraint(equalToConstant: 92).isActive = true // same column whatever the state
             return status
         }
         func group(_ kanji: String, _ title: String, _ rows: [NSView], footer: NSView? = nil) -> [NSView] {
@@ -120,6 +120,7 @@ final class Settings: NSObject {
         remove.isBordered = false
         remove.showsHand() // in both themes
         remove.attributedTitle = text(remove.title, eva ? 11 : 12, eva ? .medium : .regular, Ink.hot)
+        remove.heightAnchor.constraint(equalToConstant: 16).isActive = true
         let spacer = NSView()
         spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
         let footer = stack([spacer, remove], vertical: false)
@@ -136,16 +137,16 @@ final class Settings: NSObject {
 
         let root = stack(
             [header] + group("権限", "Permissions", [
-                featureRow("hand.raised.fill", "Accessibility", note("Required for ⌘Tab, scrolling and windows"), permission(.accessibility), tint: .systemBlue),
-                featureRow("rectangle.inset.filled.on.rectangle", "Screen Recording", note("Optional · live window previews in ⌘Tab"), permission(.screenRecording), tint: .systemPurple),
+                featureRow("hand.raised.fill", "Accessibility", note("For ⌘Tab, scrolling and windows"), permission(.accessibility), tint: .systemBlue),
+                featureRow("rectangle.inset.filled.on.rectangle", "Screen Recording", note("Optional · window previews in ⌘Tab"), permission(.screenRecording), tint: .systemPurple),
             ], footer: footer) + group("窓", "Windows", [
                 gate("rectangle.stack.fill", "Window switcher", "⌘Tab with previews and window counts", "switcher", tint: .systemIndigo),
-                gate("xmark", "Quit on close", "Quit apps when their last window closes", "quitOnClose", tint: .systemRed),
+                gate("xmark", "Quit on close", "Quit apps with their last window", "quitOnClose", tint: .systemRed),
                 gate("doc", "Quit some apps on close", "Only Preview, Pages and Passwords", "quitPreview", tint: .systemRed),
                 gate("dock.rectangle", "Dock dots", "Mark apps that have a window open", "dockDots", tint: .systemTeal),
-                gate("arrow.up.left.and.arrow.down.right", "Maximize windows", "Green button fills the screen · ⌥ for full screen", "maximize", tint: .systemGreen),
+                gate("arrow.up.left.and.arrow.down.right", "Maximize windows", "Green button fills · ⌥ full screen", "maximize", tint: .systemGreen),
             ]) + group("入力", "Mouse", [
-                gate("computermouse.fill", "Invert mouse scrolling", "Wheel mice only, trackpad stays natural", "invertScroll", tint: .systemOrange),
+                gate("computermouse.fill", "Invert mouse scrolling", "Wheel mice only, not the trackpad", "invertScroll", tint: .systemOrange),
             ]) + group("外観", "Appearance", [
                 featureRow("paintpalette.fill", "Theme", note("How Floe looks"), theme, tint: .systemPink),
             ]) + group("本体", "System", [
@@ -157,7 +158,7 @@ final class Settings: NSObject {
         root.setCustomSpacing(14, after: header)
         root.edgeInsets = NSEdgeInsets(top: 40, left: 16, bottom: 16, right: 16) // clears the traffic lights
         for v in root.arrangedSubviews { v.widthAnchor.constraint(equalTo: root.widthAnchor, constant: -32).isActive = true }
-        root.widthAnchor.constraint(equalToConstant: eva ? 500 : 420).isActive = true
+        root.widthAnchor.constraint(equalToConstant: 420).isActive = true
 
         let content = NSView()
         scroll.contentView = TopClip()
