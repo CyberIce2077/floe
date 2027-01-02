@@ -218,6 +218,27 @@ final class Meter: NSView {
     override func draw(_: NSRect) { if eva { drawMeter(bounds, value, Eva.blue, segments: max(10, Int(bounds.width / 9))) } }
 }
 
+// Shows the hand over a control. Cursor rects do that too, but only in the active app's key window, and a menu bar app's windows
+// often aren't: macOS can refuse to activate it, and its panel never does.
+private final class Hand: NSObject {
+    static let shared = Hand()
+
+    @objc func mouseEntered(with e: NSEvent) { point(e) }
+    @objc func mouseMoved(with e: NSEvent) { point(e) }
+    @objc func mouseExited(with _: NSEvent) { NSCursor.arrow.set() }
+
+    private func point(_ e: NSEvent) {
+        let control = e.window?.contentView?.hitTest(e.locationInWindow) as? NSControl
+        if control?.isEnabled != false { NSCursor.pointingHand.set() }
+    }
+}
+
+extension NSView {
+    func showsHand() {
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect], owner: Hand.shared))
+    }
+}
+
 // An on/off switch: macOS's own, or Eva's.
 protocol OnOff: NSControl { var state: NSControl.StateValue { get set } }
 extension NSSwitch: OnOff {}
@@ -242,6 +263,7 @@ final class Switch: NSButton {
         self.action = action
         cell?.setAccessibilityRole(.button) // what NSSwitch says it is
         cell?.setAccessibilitySubrole(.switch)
+        showsHand()
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -281,6 +303,7 @@ final class Chip: NSButton {
         self.target = target
         self.action = action
         heightAnchor.constraint(equalToConstant: height).isActive = true
+        if eva { showsHand() }
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -350,7 +373,10 @@ func picker(_ titles: [String], selected: Int, width: CGFloat, target: AnyObject
     p.target = target
     p.action = action
     p.widthAnchor.constraint(equalToConstant: width).isActive = true
-    if eva { p.heightAnchor.constraint(equalToConstant: 24).isActive = true }
+    if eva {
+        p.heightAnchor.constraint(equalToConstant: 24).isActive = true
+        p.showsHand()
+    }
     return p
 }
 

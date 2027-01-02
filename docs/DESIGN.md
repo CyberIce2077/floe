@@ -71,6 +71,8 @@ darker (`#B85A00`) on a light menu bar. Those two follow the menu bar's appearan
 Buttons, switches and the lock show a hand pointer and keep their focus ring; Remove All Permissions has the hand in
 Classic too. VoiceOver reads only the English, in normal case: `name()` and `heading()` take care of that.
 
+`showsHand()` is what shows the hand, whether or not the app is active; a cursor rect alone only works in an active app.
+
 ## App icon
 
 Each theme has its own. Classic's is a floe in blue water, and the one the app ships with.

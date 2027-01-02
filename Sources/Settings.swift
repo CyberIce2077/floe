@@ -83,6 +83,7 @@ final class Settings: NSObject {
         func gate(_ icon: String, _ title: String, _ detail: String, _ key: String, tint: NSColor) -> NSView {
             let text = note(detail)
             let lock = symbol("lock.fill", size: 12, color: eva ? Eva.orange : Ink.dim, in: Lock())
+            if eva { lock.showsHand() }
             lock.addGestureRecognizer(NSClickGestureRecognizer(target: self, action: #selector(requestAccessibility)))
             NSLayoutConstraint.activate([lock.widthAnchor.constraint(equalToConstant: 14), lock.heightAnchor.constraint(equalToConstant: 16)])
             lock.toolTip = "Allow Accessibility to use \(title.lowercased())"
@@ -117,6 +118,7 @@ final class Settings: NSObject {
 
         let remove = RemoveButton(title: "Remove All Permissions…", target: self, action: #selector(removePermissions))
         remove.isBordered = false
+        remove.showsHand() // in both themes
         remove.attributedTitle = text(remove.title, eva ? 11 : 12, eva ? .medium : .regular, Ink.hot)
         let spacer = NSView()
         spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
