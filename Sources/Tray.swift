@@ -1,31 +1,38 @@
 import AppKit
 
-// The app icon's floe as a menu bar template: the berg above water solid, the hidden part below faint.
-let menuBarIcon: NSImage = {
-    func shape(_ pts: [(CGFloat, CGFloat)]) -> NSBezierPath {
-        let path = NSBezierPath()
-        path.move(to: NSPoint(x: pts[0].0, y: pts[0].1))
-        for q in pts.dropFirst() { path.line(to: NSPoint(x: q.0, y: q.1)) }
-        path.close()
-        return path
-    }
-    let img = NSImage(size: NSSize(width: 22, height: 18), flipped: false) { _ in
-        NSColor.black.set()
-        shape([(4.6, 9.6), (6.6, 13.2), (9.2, 16.8), (12.2, 17.6), (14.8, 14), (16, 9.6)]).fill()
-        // A thin gap is the water surface; the faint body below is the part you don't see.
-        NSColor.black.withAlphaComponent(0.4).setFill()
-        shape([(3, 8.4), (17.6, 8.4), (19, 5.2), (16.4, 1.6), (10.6, 0.4), (4.6, 1.2), (1.8, 4.8)]).fill()
-        NSColor.black.setFill()
-        NSRect(x: 0, y: 8.6, width: 2.4, height: 0.8).fill()
-        NSRect(x: 18.2, y: 8.6, width: 2.4, height: 0.8).fill()
+// The menu bar icon, a template: the app icon's floe. In Eva it's over a slanted waterline in the panels' frame, like Cryo's,
+// on whole points so it's sharp on a 1x display, and the glint takes the frame's top right corner while it's on.
+private func menuBarIcon(glint: Bool) -> NSImage {
+    let img = NSImage(size: NSSize(width: 22, height: 18), flipped: false) { [eva] _ in
+        func fill(_ pts: [(CGFloat, CGFloat)], _ alpha: CGFloat = 1) {
+            let path = NSBezierPath()
+            path.move(to: NSPoint(x: pts[0].0, y: pts[0].1))
+            for q in pts.dropFirst() { path.line(to: NSPoint(x: q.0, y: q.1)) }
+            path.close()
+            NSColor.black.withAlphaComponent(alpha).setFill()
+            path.fill()
+        }
+        guard eva else {
+            fill([(4.6, 9.6), (6.6, 13.2), (9.2, 16.8), (12.2, 17.6), (14.8, 14), (16, 9.6)])
+            // A thin gap is the water surface; the faint body below is the part you don't see.
+            fill([(3, 8.4), (17.6, 8.4), (19, 5.2), (16.4, 1.6), (10.6, 0.4), (4.6, 1.2), (1.8, 4.8)], 0.4)
+            NSColor.black.setFill()
+            NSRect(x: 0, y: 8.6, width: 2.4, height: 0.8).fill()
+            NSRect(x: 18.2, y: 8.6, width: 2.4, height: 0.8).fill()
+            return true
+        }
+        outline(cut(NSRect(x: 1, y: 1, width: 20, height: 16), 5), .black)
+        fill([(6, 9), (9, 14), (12, 14), (16, 9)])
+        for x in [5, 9, 13] as [CGFloat] { fill([(x, 5), (x + 2, 5), (x + 3, 7), (x + 1, 7)], 0.6) }
+        if glint { NSRect(x: 15, y: 11, width: 7, height: 7).fill(using: .clear) }
         return true
     }
     img.isTemplate = true
     img.accessibilityDescription = "Floe"
     return img
-}()
+}
 
-// Stay awake's glint, the icon's four-point star in orange. It sits on top of the template icon, which keeps
+// Stay awake's glint, the icon's four-point star, icy blue or Eva's orange. It sits on top of the template icon, which keeps
 // macOS's own tinting, and twinkles in once when switched on; Core Animation runs that, so nothing ticks afterwards.
 private final class Glint: NSView {
     private let star = CAShapeLayer()
@@ -53,10 +60,9 @@ private final class Glint: NSView {
     // Darker on a light menu bar, brighter on a dark one, so it reads on either.
     override func viewDidChangeEffectiveAppearance() {
         let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-        MenuBarBorder.shared.dark = dark
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        star.fillColor = (dark ? Eva.orange : color("b85a00")).cgColor
+        star.fillColor = (eva ? dark ? Eva.orange : color("b85a00") : color(dark ? "7dc7f5" : "2e8fd9")).cgColor
         CATransaction.commit()
     }
 
@@ -115,9 +121,9 @@ private enum Heat {
 
     var color: NSColor {
         switch self {
-        case .fine: Eva.green
-        case .warm: Eva.orange
-        case .hot: Eva.red
+        case .fine: Ink.fine
+        case .warm: Ink.warm
+        case .hot: Ink.hot
         }
     }
 }
@@ -138,23 +144,23 @@ final class Tray: NSObject {
     var onAwake: (Bool) -> Void = { _ in }
     var onAwakeLocked: (Bool) -> Void = { _ in }
 
-    private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    let item: NSStatusItem
     private let glint = Glint()
     private var shown = false
     private let cpu = label("–", size: 22, weight: .bold)
     private let gpu = label("–", size: 22, weight: .bold)
-    private let cpuLoad = (bar: Meter(), text: label("–", size: 11, color: Eva.dim))
-    private let gpuLoad = (bar: Meter(), text: label("–", size: 11, color: Eva.dim))
+    private let cpuLoad = (bar: Meter(), text: label("–", size: 11, color: Ink.dim))
+    private let gpuLoad = (bar: Meter(), text: label("–", size: 11, color: Ink.dim))
     private let memory = label("–", size: 22, weight: .bold)
-    private let memoryUsed = (bar: Meter(), text: label("–", size: 11, color: Eva.dim))
+    private let memoryUsed = (bar: Meter(), text: label("–", size: 11, color: Ink.dim))
     private let memoryParts = ["App", "Wired", "Compressed", "Cached", "Swap", "Pressure"].map { ($0, label("–", size: 13, weight: .semibold)) }
     private let disk = label("–", size: 22, weight: .bold)
-    private let diskUsed = (bar: Meter(), text: label("–", size: 11, color: Eva.dim))
+    private let diskUsed = (bar: Meter(), text: label("–", size: 11, color: Ink.dim))
     private let down = label("–", size: 22, weight: .bold)
-    private let up = label("–", size: 11, color: Eva.dim)
+    private let up = label("–", size: 11, color: Ink.dim)
     private let reads = DispatchQueue(label: "floe.stats", qos: .userInitiated)
-    private lazy var awake = Switch(target: self, action: #selector(awakeChanged))
-    private lazy var awakeLocked = Switch(target: self, action: #selector(awakeLockedChanged))
+    private lazy var awake = onOff(self, #selector(awakeChanged))
+    private lazy var awakeLocked = onOff(self, #selector(awakeLockedChanged))
     private let permissionText = note("")
     private var permissionCard: NSView!
     private var monitors: [Any] = []
@@ -168,18 +174,31 @@ final class Tray: NSObject {
         p.backgroundColor = .clear
         p.hasShadow = true
         p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
-        p.appearance = NSAppearance(named: .darkAqua)
-        p.colorSpace = .sRGB // as in the switcher
-        let root = Backdrop(), content = makeContent()
-        pin(content, in: root)
-        content.widthAnchor.constraint(equalToConstant: 340).isActive = true
-        pin(Scanlines(cut: 12), in: root)
-        p.contentView = root
+        let content = makeContent()
+        content.widthAnchor.constraint(equalToConstant: eva ? 340 : 300).isActive = true
+        if eva {
+            p.appearance = NSAppearance(named: .darkAqua)
+            p.colorSpace = .sRGB // as in the switcher
+            let root = Backdrop()
+            pin(content, in: root)
+            pin(Scanlines(cut: 12), in: root)
+            p.contentView = root
+        } else {
+            let glass = NSVisualEffectView()
+            glass.material = .menu
+            glass.state = .active
+            glass.maskImage = roundedMask(radius: 14)
+            pin(content, in: glass)
+            p.contentView = glass
+        }
         return p
     }()
 
-    override init() {
+    // A theme change makes a new Tray, which takes over the old one's place in the menu bar.
+    init(_ item: NSStatusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)) {
+        self.item = item
         super.init()
+        item.length = eva ? 24 : NSStatusItem.squareLength // Eva's frame, and a point each side for the glint
         if #available(macOS 27, *) {
             // The menu bar opens and closes the panel like one of its menus, and draws the icon's highlight.
             item.expandedInterfaceDelegate = self
@@ -189,12 +208,13 @@ final class Tray: NSObject {
             item.button?.sendAction(on: .leftMouseDown) // open on press, like a menu
         }
         guard let button = item.button else { return }
-        button.image = menuBarIcon
+        button.image = menuBarIcon(glint: false)
         glint.translatesAutoresizingMaskIntoConstraints = false
+        button.subviews.filter { $0 is Glint }.forEach { $0.removeFromSuperview() }
         button.addSubview(glint)
-        // The star's centre in the 22×18 icon is (19.3, 15); offsets are from the icon's centre, y pointing down.
+        // The star's centre in the 22×18 icon is (19.5, 15), or (19.3, 15) in Classic; offsets are from the icon's centre, y pointing down.
         NSLayoutConstraint.activate([
-            glint.centerXAnchor.constraint(equalTo: button.centerXAnchor, constant: 8.3),
+            glint.centerXAnchor.constraint(equalTo: button.centerXAnchor, constant: eva ? 8.5 : 8.3),
             glint.centerYAnchor.constraint(equalTo: button.centerYAnchor, constant: -6),
             glint.widthAnchor.constraint(equalToConstant: 8),
             glint.heightAnchor.constraint(equalToConstant: 8),
@@ -202,6 +222,7 @@ final class Tray: NSObject {
     }
 
     func update(awake on: Bool, awakeLocked locked: Bool, missing: [Permission]) {
+        item.button?.image = menuBarIcon(glint: on)
         glint.set(on, animated: shown) // no twinkle for the state Floe starts in
         shown = true
         _ = panel
@@ -251,7 +272,7 @@ final class Tray: NSObject {
     }
 
     // Closing from Floe's side (outside click, Esc, a button) also ends the menu bar's session, so its highlight goes.
-    private func close() {
+    func close() {
         if #available(macOS 27, *) { item.expandedInterfaceSession?.cancel() }
         hide()
     }
@@ -281,7 +302,7 @@ final class Tray: NSObject {
             let ct = Temps.cpu, gt = Temps.gpu, u = Usage.read(), m = Usage.memory, d = readDisk ? Usage.disk : nil
             DispatchQueue.main.async {
                 for (field, t) in [(self.cpu, ct), (self.gpu, gt)] {
-                    self.show(field, t.map { String(format: "%.0f °C", $0) } ?? "–", t.map(Heat.init))
+                    self.show(field, t.map { String(format: "%.0f °C", $0) } ?? "–", eva ? t.map(Heat.init) : nil)
                 }
                 for (load, v) in [(self.cpuLoad, u.cpu), (self.gpuLoad, u.gpu)] {
                     load.bar.value = v ?? 0
@@ -313,19 +334,19 @@ final class Tray: NSObject {
         }
     }
 
-    // Colored by state. Warm and hot are filled, so trouble is what you see first.
+    // Colored by state. In Eva warm and hot are filled, so trouble is what you see first.
     private func show(_ field: NSTextField, _ s: String, _ heat: Heat?) {
-        field.stringValue = s.uppercased()
+        field.stringValue = eva ? s.uppercased() : s
         field.cell?.setAccessibilityValue(s)
-        field.drawsBackground = heat == .warm || heat == .hot
+        field.drawsBackground = eva && (heat == .warm || heat == .hot)
         field.backgroundColor = heat?.color
-        field.textColor = field.drawsBackground ? .black : heat?.color ?? Eva.text
+        field.textColor = field.drawsBackground ? .black : heat?.color ?? Ink.text
     }
 
     // A big number with its unit in small type, so speeds and sizes fit the tile.
     private func show(_ field: NSTextField, _ v: (String, String)?, _ suffix: String) {
         guard let (n, unit) = v else { return field.stringValue = "–" }
-        field.attributedStringValue = text(n, 22, .bold) + text(" " + unit + suffix, 13, .semibold, Eva.dim)
+        field.attributedStringValue = text(n, 22, .bold) + text(" " + unit + suffix, 13, .semibold, Ink.dim)
     }
 
     private func makeContent() -> NSView {
@@ -335,13 +356,13 @@ final class Tray: NSObject {
             return stack([load.bar, load.text], vertical: false, spacing: 6)
         }
         func tile(_ icon: String, _ title: String, _ value: NSView, _ footer: NSView, fill: Bool = true, detail: NSView? = nil) -> NSView {
-            let head = stack([symbol(icon, size: 11), name(title, size: 11, weight: .medium, color: Eva.orange)], vertical: false, spacing: 4)
+            let head = stack([symbol(icon, size: 11), name(title, size: eva ? 11 : 12, weight: eva ? .medium : .regular, color: eva ? Eva.orange : Ink.dim)], vertical: false, spacing: 4)
             let body = stack([head, value, footer] + (detail.map { [$0] } ?? []), spacing: 4, align: .centerX)
             body.setCustomSpacing(8, after: value)
             body.setCustomSpacing(12, after: footer)
             if fill { footer.widthAnchor.constraint(equalTo: body.widthAnchor).isActive = true }
             detail?.widthAnchor.constraint(equalTo: body.widthAnchor).isActive = true
-            return Panel(body, inset: 10, cut: 0)
+            return Panel(body, inset: 10, tile: true)
         }
         // Each row splits its width equally between its tiles.
         func card(_ kanji: String, _ title: String, _ rows: [[NSView]]) -> NSView {
@@ -358,7 +379,7 @@ final class Tray: NSObject {
         // Memory's breakdown: two rows of three small figures under its bar.
         func breakdown() -> NSView {
             let cells = memoryParts.map { part, value in
-                stack([value, name(part, size: 10, color: Eva.dim)], spacing: 1, align: .centerX)
+                stack([value, name(part, size: eva ? 10 : 11, color: Ink.dim)], spacing: 1, align: .centerX)
             }
             let rows = [Array(cells[0..<3]), Array(cells[3...])].map { row -> NSView in
                 let s = stack(row, vertical: false, spacing: 4)
@@ -379,17 +400,17 @@ final class Tray: NSObject {
                  stack([symbol("arrow.up", size: 9), up], vertical: false, spacing: 3), fill: false),
         ]])
 
-        let awakeRow = featureRow("cup.and.heat.waves.fill", "Stay awake", note("Display and Mac won't sleep."), awake)
-        let awakeLockedRow = featureRow("lock.fill", "Stay awake when locked", note("Mac runs with the screen off."), awakeLocked)
+        let awakeRow = featureRow("cup.and.heat.waves.fill", "Stay awake", note("Display and Mac won't sleep."), awake, tint: .systemBrown)
+        let awakeLockedRow = featureRow("lock.fill", "Stay awake when locked", note("Mac runs with the screen off."), awakeLocked, tint: .systemBrown)
         let awakeRows = stack([awakeRow, divider(), awakeLockedRow], spacing: 9)
         stretch(awakeRows)
 
         let review = Chip("", "Review", primary: true, height: 24, target: self, action: #selector(settings))
-        permissionCard = Panel(featureRow("exclamationmark.triangle.fill", "Permissions needed", permissionText, review), inset: 10)
+        permissionCard = Panel(featureRow("exclamationmark.triangle.fill", "Permissions needed", permissionText, review, tint: .systemOrange), inset: 10)
 
         let buttons = stack([
-            Chip("設定", "Settings", target: self, action: #selector(settings)),
-            Chip("終了", "Quit", target: NSApp, action: #selector(NSApplication.terminate)),
+            Chip("設定", "Settings", symbol: "gearshape", target: self, action: #selector(settings)),
+            Chip("終了", "Quit", symbol: "power", target: NSApp, action: #selector(NSApplication.terminate)),
         ], vertical: false, spacing: 8)
         buttons.distribution = .fillEqually
 

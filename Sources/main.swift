@@ -6,11 +6,11 @@ import IOKit.pwr_mgt
 func CGSSetSymbolicHotKeyEnabled(_ hotKey: Int32, _ enabled: Bool) -> Int32
 
 let prefs = UserDefaults.standard
-prefs.register(defaults: ["switcher": true, "quitOnClose": false, "quitPreview": false, "dockDots": false, "dockBorder": false, "menuBarBorder": false, "maximize": true, "invertScroll": true, "stayAwake": false, "stayAwakeLocked": false])
+prefs.register(defaults: ["switcher": true, "quitOnClose": false, "quitPreview": false, "dockDots": false, "maximize": true, "invertScroll": true, "stayAwake": false, "stayAwakeLocked": false])
 
 final class App: NSObject, NSApplicationDelegate {
-    private let tray = Tray()
-    private let settings = Settings()
+    private var tray = Tray()
+    private var settings = Settings()
     private var awakeID: IOPMAssertionID = 0
     private var caffeinate: Process?
     private var permissionTimer: Timer?
@@ -20,6 +20,17 @@ final class App: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_: Notification) {
         // One hung app must never freeze us: cap every AX call.
         AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 0.25)
+        Theme.showIcon()
+        connect()
+        _ = Switcher.shared // start tracking app activation order now
+        apply()
+        // A focused password field turns on secure input, which hides keys from our tap; the Dock's ⌘Tab still works.
+        Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.syncNativeSwitcher() }
+        // First run (or a lost grant): explain what's needed instead of a bare system prompt.
+        if !Permission.accessibility.granted { settings.show() }
+    }
+
+    private func connect() {
         tray.onSettings = { [weak self] in self?.settings.show() }
         tray.onAwake = { [weak self] on in
             prefs.set(on, forKey: "stayAwake")
@@ -31,12 +42,20 @@ final class App: NSObject, NSApplicationDelegate {
         }
         settings.onChange = { [weak self] in self?.apply() }
         settings.onRemovePermissions = { [weak self] in self?.removePermissions() }
-        _ = Switcher.shared // start tracking app activation order now
+        settings.onTheme = { [weak self] in self?.themeChanged() }
+    }
+
+    // The windows are built for one theme, so they're built again. The switcher and the Dock dots only need drawing again.
+    private func themeChanged() {
+        Theme.showIcon(switched: true)
+        tray.close()
+        tray = Tray(tray.item)
+        let corner = settings.close()
+        settings = Settings()
+        connect()
+        DockDots.shared.redraw()
         apply()
-        // A focused password field turns on secure input, which hides keys from our tap; the Dock's ⌘Tab still works.
-        Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.syncNativeSwitcher() }
-        // First run (or a lost grant): explain what's needed instead of a bare system prompt.
-        if !Permission.accessibility.granted { settings.show() }
+        settings.show(at: corner)
     }
 
     func applicationWillTerminate(_: Notification) {
@@ -51,9 +70,7 @@ final class App: NSObject, NSApplicationDelegate {
         switcherOn = prefs.bool(forKey: "switcher") && eventTapRunning
         syncNativeSwitcher()
         TerminalFill.shared.enabled = maximizeOn && trusted
-        DockDots.shared.dots = prefs.bool(forKey: "dockDots") && trusted
-        DockDots.shared.border = prefs.bool(forKey: "dockBorder") && trusted
-        MenuBarBorder.shared.enabled = prefs.bool(forKey: "menuBarBorder")
+        DockDots.shared.enabled = prefs.bool(forKey: "dockDots") && trusted
         AutoQuit.shared.scope = !trusted ? .off : prefs.bool(forKey: "quitOnClose") ? .all : prefs.bool(forKey: "quitPreview") ? .listed : .off
 
         let awake = prefs.bool(forKey: "stayAwake")

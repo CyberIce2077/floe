@@ -15,11 +15,11 @@ SIGN ?= -
 
 # Tracks the binary, not the bundle folder: the folder's timestamp never changes, so make would rebuild every time.
 # The keychain is listed so `make cert` re-signs a build that was signed ad-hoc.
-$(BIN): Sources/*.swift Info.plist Resources/AppIcon.icns $(wildcard $(KC))
+$(BIN): Sources/*.swift Info.plist Resources/AppIcon.icns Resources/Eva.icns $(wildcard $(KC))
 	mkdir -p $(APP)/Contents/MacOS $(APP)/Contents/Resources
 	swiftc -O -swift-version 5 -target arm64-apple-macos14 Sources/*.swift -o $(BIN)
 	cp Info.plist $(APP)/Contents/
-	cp Resources/AppIcon.icns $(APP)/Contents/Resources/
+	cp Resources/AppIcon.icns Resources/Eva.icns $(APP)/Contents/Resources/
 	@[ "$(SIGN)" != "Floe Developer" ] || security unlock-keychain -p floe $(KC)
 	codesign --force --sign "$(SIGN)" $(if $(filter Floe,$(SIGN)),--keychain $(KC)) $(APP)
 

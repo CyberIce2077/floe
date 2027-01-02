@@ -1,7 +1,32 @@
 import AppKit
 
-// The look: black, orange structure, a colored fill only for a state, and kanji next to English, never instead of it.
-// See docs/DESIGN.md.
+// Two looks. Classic follows macOS: its font, its colors, light or dark. Eva is black with orange structure, a colored fill
+// only for a state, and kanji next to English, never instead of it; see docs/DESIGN.md.
+// The pieces below draw themselves in either, so the windows are written once and built again when the theme changes.
+enum Theme: String, CaseIterable {
+    case classic, eva
+
+    static var current = Theme(rawValue: UserDefaults.standard.string(forKey: "theme") ?? "") ?? .classic {
+        didSet { UserDefaults.standard.set(current.rawValue, forKey: "theme") }
+    }
+
+    var name: String { self == .eva ? "Eva" : "Classic" }
+
+    // The app's icon, in its own windows and in Finder. AppIcon is Classic's; Eva's goes on the way Get Info puts one on, next
+    // to what's signed, so permissions stay. At launch it's only added if it's missing, as it is after an update, and an
+    // icon someone put there themselves is left alone.
+    static func showIcon(switched: Bool = false) {
+        let app = Bundle.main.bundlePath
+        guard let icon = Bundle.main.image(forResource: current == .eva ? "Eva" : "AppIcon") else { return }
+        NSApp.applicationIconImage = icon
+        guard app.hasSuffix(".app"), switched || current == .eva && !FileManager.default.fileExists(atPath: app + "/Icon\r") else { return }
+        NSWorkspace.shared.setIcon(current == .eva ? icon : nil, forFile: app)
+    }
+}
+
+var eva: Bool { Theme.current == .eva }
+
+// Eva's palette.
 enum Eva {
     static let orange = color("ff9a1f") // structure, keys, what's selected; warm
     static let ember = color("b0702a")  // kanji and quiet labels: orange, dimmed but still readable
@@ -12,7 +37,18 @@ enum Eva {
     static let text = color("e9e6e0")
     static let dim = color("9a958c")
     static let panel = color("0b0907")
-    static let backing = NSColor.black.withAlphaComponent(0.7) // behind the Dock and the menu bar: dark, but still glass
+}
+
+// What a color is for, in the current theme.
+enum Ink {
+    static var text: NSColor { eva ? Eva.text : .labelColor }
+    static var dim: NSColor { eva ? Eva.dim : .secondaryLabelColor }
+    static var title: NSColor { eva ? Eva.orange : .labelColor } // names and keys
+    static var glyph: NSColor { eva ? Eva.ember : .secondaryLabelColor }
+    static var accent: NSColor { eva ? Eva.orange : .controlAccentColor }
+    static var fine: NSColor { eva ? Eva.green : .systemGreen }
+    static var warm: NSColor { eva ? Eva.orange : .systemOrange }
+    static var hot: NSColor { eva ? Eva.red : .systemRed }
 }
 
 func color(_ hex: String) -> NSColor {
@@ -20,10 +56,14 @@ func color(_ hex: String) -> NSColor {
     return NSColor(srgbRed: CGFloat(v >> 16 & 0xff) / 255, green: CGFloat(v >> 8 & 0xff) / 255, blue: CGFloat(v & 0xff) / 255, alpha: 1)
 }
 
-func mono(_ size: CGFloat, _ weight: NSFont.Weight = .regular) -> NSFont { .monospacedSystemFont(ofSize: size, weight: weight) }
+func face(_ size: CGFloat, _ weight: NSFont.Weight = .regular) -> NSFont {
+    eva ? .monospacedSystemFont(ofSize: size, weight: weight) : .monospacedDigitSystemFont(ofSize: size, weight: weight)
+}
 
-func text(_ s: String, _ size: CGFloat = 12, _ weight: NSFont.Weight = .regular, _ c: NSColor = Eva.text) -> NSAttributedString {
-    NSAttributedString(string: s, attributes: [.font: mono(size, weight), .foregroundColor: c])
+var strong: NSFont.Weight { eva ? .bold : .semibold }
+
+func text(_ s: String, _ size: CGFloat = 12, _ weight: NSFont.Weight = .regular, _ c: NSColor = Ink.text) -> NSAttributedString {
+    NSAttributedString(string: s, attributes: [.font: face(size, weight), .foregroundColor: c])
 }
 
 func + (a: NSAttributedString, b: NSAttributedString) -> NSAttributedString {
@@ -34,6 +74,7 @@ func + (a: NSAttributedString, b: NSAttributedString) -> NSAttributedString {
 
 // A section's name. VoiceOver gets only the English, as in name().
 func heading(_ kanji: String, _ name: String) -> NSTextField {
+    guard eva else { return label(name, size: 12, weight: .semibold) }
     let l = NSTextField(labelWithAttributedString: text(kanji + " ", 11, .semibold, Eva.ember) + text(name.uppercased(), 11, .bold, Eva.orange))
     l.cell?.setAccessibilityValue(name)
     return l
@@ -53,16 +94,18 @@ func cut(_ r: NSRect, _ c: CGFloat, flipped: Bool = false) -> NSBezierPath {
     return p
 }
 
-// Every border is this wide; only the rules between rows are thinner. A path to outline starts half of it inside its box.
+func rounded(_ r: NSRect, _ radius: CGFloat) -> NSBezierPath { NSBezierPath(roundedRect: r, xRadius: radius, yRadius: radius) }
+
+// Every border in Eva is this wide; only the rules between rows are thinner. A path to outline starts half of it inside its box.
 let border: CGFloat = 2
 
-func outline(_ p: NSBezierPath, _ c: NSColor) {
-    p.lineWidth = border
+func outline(_ p: NSBezierPath, _ c: NSColor, _ width: CGFloat = border) {
+    p.lineWidth = width
     c.setStroke()
     p.stroke()
 }
 
-// The one surface everything is built on: near-black with an outline.
+// Eva's one surface: near-black with an outline.
 func drawPanel(_ r: NSRect, cut c: CGFloat = 12, fill: NSColor = Eva.panel, flipped: Bool = false) {
     let p = cut(r.insetBy(dx: border / 2, dy: border / 2), c, flipped: flipped)
     fill.setFill()
@@ -70,22 +113,38 @@ func drawPanel(_ r: NSRect, cut c: CGFloat = 12, fill: NSColor = Eva.panel, flip
     outline(p, Eva.line)
 }
 
+// A box around a group of rows, or a tile inside one.
 final class Panel: NSView {
-    private let corner: CGFloat
+    private let tile: Bool
 
-    init(_ content: NSView, inset: CGFloat = 12, cut corner: CGFloat = 12) {
-        self.corner = corner
+    init(_ content: NSView, inset: CGFloat = 12, tile: Bool = false) {
+        self.tile = tile
         super.init(frame: .zero)
         pin(content, in: self, inset: inset)
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
-    override func draw(_: NSRect) { drawPanel(bounds, cut: corner) }
+    override func draw(_: NSRect) {
+        if eva { return drawPanel(bounds, cut: tile ? 0 : 12) }
+        if tile {
+            NSColor.labelColor.withAlphaComponent(0.05).setFill()
+            return rounded(bounds, 8).fill()
+        }
+        let p = rounded(bounds.insetBy(dx: 0.5, dy: 0.5), 9.5)
+        NSColor.controlBackgroundColor.setFill()
+        p.fill()
+        outline(p, .separatorColor, 1)
+    }
 }
 
-// A state: black text on its color.
-final class Badge: NSView {
+// A permission that's granted. In Eva a state is black text on its color.
+func allowedMark() -> NSView {
+    eva ? Badge("許可", "Allowed", Eva.green)
+        : stack([symbol("checkmark.circle.fill", size: 12, color: .systemGreen), label("Allowed", size: 12, color: Ink.dim)], vertical: false, spacing: 4)
+}
+
+private final class Badge: NSView {
     private let fill: NSColor, words: NSAttributedString
 
     init(_ kanji: String, _ name: String, _ fill: NSColor) {
@@ -125,10 +184,12 @@ private func drawMeter(_ r: NSRect, _ percent: Double, _ c: NSColor, segments: I
     }
 }
 
-// How busy something is, in percent. Blue, because blue is load.
+// How busy something is, in percent. Blue in Eva, because blue is load.
 final class Meter: NSView {
+    private let bar = eva ? nil : NSProgressIndicator()
     var value = 0.0 {
         didSet {
+            bar?.doubleValue = value
             setAccessibilityValue(value)
             if value != oldValue { needsDisplay = true }
         }
@@ -136,6 +197,13 @@ final class Meter: NSView {
 
     init() {
         super.init(frame: .zero)
+        if let bar { // brings its own accessibility
+            bar.isIndeterminate = false
+            bar.controlSize = .small
+            bar.maxValue = 100
+            pin(bar, in: self)
+            return
+        }
         setAccessibilityElement(true)
         setAccessibilityRole(.progressIndicator)
         setAccessibilityMinValue(0)
@@ -145,12 +213,26 @@ final class Meter: NSView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: 8) }
+    override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: eva ? 8 : NSView.noIntrinsicMetric) }
 
-    override func draw(_: NSRect) { drawMeter(bounds, value, Eva.blue, segments: max(10, Int(bounds.width / 9))) }
+    override func draw(_: NSRect) { if eva { drawMeter(bounds, value, Eva.blue, segments: max(10, Int(bounds.width / 9))) } }
 }
 
-// An on/off switch. A checkbox underneath, which brings the keyboard, focus and VoiceOver support of NSSwitch.
+// An on/off switch: macOS's own, or Eva's.
+protocol OnOff: NSControl { var state: NSControl.StateValue { get set } }
+extension NSSwitch: OnOff {}
+extension Switch: OnOff {}
+
+func onOff(_ target: AnyObject, _ action: Selector) -> OnOff {
+    if eva { return Switch(target: target, action: action) }
+    let sw = NSSwitch()
+    sw.controlSize = .small
+    sw.target = target
+    sw.action = action
+    return sw
+}
+
+// Eva's. A checkbox underneath, which brings the keyboard, focus and VoiceOver support of NSSwitch.
 final class Switch: NSButton {
     init(target: AnyObject?, action: Selector) {
         super.init(frame: .zero)
@@ -183,14 +265,16 @@ final class Switch: NSButton {
     override func drawFocusRingMask() { cut(bounds, 5, flipped: isFlipped).fill() }
 }
 
-// Every button: outlined with small cuts. The one to press is orange, the rest are quiet.
+// Every button. In Eva it's outlined with small cuts: the one to press is orange, the rest are quiet.
+// Kanji show only in Eva, the symbol only in Classic.
 final class Chip: NSButton {
-    private let words: NSAttributedString, primary: Bool
+    private let kanji: String, icon: String?, primary: Bool, small: Bool
 
-    init(_ kanji: String, _ name: String, primary: Bool = false, height: CGFloat = 32, target: AnyObject?, action: Selector) {
+    init(_ kanji: String, _ name: String, symbol: String? = nil, primary: Bool = false, height: CGFloat = 32, target: AnyObject?, action: Selector) {
+        self.kanji = kanji
+        icon = symbol
         self.primary = primary
-        let word = text(name.uppercased(), 12, primary ? .bold : .medium, primary ? Eva.orange : Eva.dim)
-        words = kanji.isEmpty ? word : text(kanji + " ", 12, .semibold, primary ? Eva.orange : Eva.ember) + word
+        small = height < 30
         super.init(frame: .zero)
         title = name
         isBordered = false
@@ -201,20 +285,93 @@ final class Chip: NSButton {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    override var intrinsicContentSize: NSSize { NSSize(width: ceil(words.size().width) + 22, height: NSView.noIntrinsicMetric) }
+    private var ink: NSColor { eva ? primary ? Eva.orange : Eva.dim : primary ? .white : .labelColor }
 
+    private var words: NSAttributedString {
+        guard eva else { return text(title, small ? 12 : 13, .medium, ink) }
+        let word = text(title.uppercased(), 12, primary ? .bold : .medium, ink)
+        return kanji.isEmpty ? word : text(kanji + " ", 12, .semibold, primary ? Eva.orange : Eva.ember) + word
+    }
+
+    private var glyph: NSImage? {
+        guard !eva, let icon else { return nil }
+        return NSImage(systemSymbolName: icon, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 12, weight: .medium).applying(.init(paletteColors: [ink])))
+    }
+
+    override var intrinsicContentSize: NSSize {
+        let w = ceil(words.size().width) + (glyph.map { $0.size.width + 5 } ?? 0) + 22
+        return NSSize(width: eva ? w : max(w, 64), height: NSView.noIntrinsicMetric)
+    }
+
+    // The panel's glass would wash out the colors, so this draws as it would on a plain window.
+    override var allowsVibrancy: Bool { false }
     override func draw(_: NSRect) {
-        let p = cut(bounds.insetBy(dx: border / 2, dy: border / 2), 6, flipped: isFlipped), s = words.size()
-        Eva.orange.withAlphaComponent(isHighlighted ? 0.24 : primary ? 0.12 : 0).setFill()
+        NSAppearance(named: effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) ?? .aqua)?.performAsCurrentDrawingAppearance(paint)
+    }
+
+    private func paint() {
+        if eva {
+            let p = cut(bounds.insetBy(dx: border / 2, dy: border / 2), 6, flipped: isFlipped)
+            Eva.orange.withAlphaComponent(isHighlighted ? 0.24 : primary ? 0.12 : 0).setFill()
+            p.fill()
+            outline(p, primary ? Eva.orange : Eva.line)
+        } else if primary {
+            NSColor.controlAccentColor.withSystemEffect(isHighlighted ? .pressed : .none).setFill()
+            rounded(bounds, radius).fill()
+        } else {
+            let p = rounded(bounds.insetBy(dx: 0.5, dy: 0.5), radius - 0.5)
+            (isHighlighted ? NSColor.labelColor.withAlphaComponent(0.08) : .controlBackgroundColor).setFill()
+            p.fill()
+            outline(p, .separatorColor, 1)
+        }
+        let s = words.size(), img = glyph, lead = img.map { $0.size.width + 5 } ?? 0
+        let x = bounds.midX - (s.width + lead) / 2
+        img?.draw(in: NSRect(x: x, y: bounds.midY - img!.size.height / 2, width: img!.size.width, height: img!.size.height),
+                  from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        words.draw(at: NSPoint(x: x + lead, y: bounds.midY - s.height / 2))
+    }
+
+    private var radius: CGFloat { small ? 6 : 8 }
+
+    override func resetCursorRects() { if eva { addCursorRect(bounds, cursor: .pointingHand) } }
+
+    override var focusRingMaskBounds: NSRect { bounds }
+    override func drawFocusRingMask() { (eva ? cut(bounds, 6, flipped: isFlipped) : rounded(bounds, radius)).fill() }
+}
+
+// A pop-up menu of choices: macOS's own in Classic, since overriding how it draws changes its look.
+func picker(_ titles: [String], selected: Int, width: CGFloat, target: AnyObject, action: Selector) -> NSPopUpButton {
+    let p = eva ? PopUp() : NSPopUpButton()
+    p.addItems(withTitles: titles)
+    p.selectItem(at: selected)
+    p.controlSize = .small
+    p.font = eva ? face(11) : .systemFont(ofSize: 12)
+    p.target = target
+    p.action = action
+    p.widthAnchor.constraint(equalToConstant: width).isActive = true
+    if eva { p.heightAnchor.constraint(equalToConstant: 24).isActive = true }
+    return p
+}
+
+private final class PopUp: NSPopUpButton {
+    override func draw(_: NSRect) {
+        let dimmed: CGFloat = isEnabled ? 1 : 0.35
+        let p = cut(bounds.insetBy(dx: border / 2, dy: border / 2), 6, flipped: isFlipped)
+        Eva.orange.withAlphaComponent(isHighlighted ? 0.24 : 0).setFill()
         p.fill()
-        outline(p, primary ? Eva.orange : Eva.line)
-        words.draw(at: NSPoint(x: bounds.midX - s.width / 2, y: bounds.midY - s.height / 2))
+        outline(p, Eva.line.withAlphaComponent(dimmed))
+        let arrow = text("▾", 12, .bold, Eva.orange.withAlphaComponent(dimmed)), s = arrow.size()
+        arrow.draw(at: NSPoint(x: bounds.maxX - s.width - 9, y: bounds.midY - s.height / 2))
+        let para = NSMutableParagraphStyle()
+        para.lineBreakMode = .byTruncatingTail
+        let words = NSMutableAttributedString(attributedString: text(titleOfSelectedItem ?? "", 11, .regular, Eva.text.withAlphaComponent(dimmed)))
+        words.addAttribute(.paragraphStyle, value: para, range: NSRange(location: 0, length: words.length))
+        let h = ceil(words.size().height)
+        words.draw(in: NSRect(x: 10, y: bounds.midY - h / 2, width: bounds.width - s.width - 24, height: h))
     }
 
     override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
-
-    override var focusRingMaskBounds: NSRect { bounds }
-    override func drawFocusRingMask() { cut(bounds, 6, flipped: isFlipped).fill() }
 }
 
 // Faint scanlines over a whole window, like a CRT. Never takes a click.
@@ -237,29 +394,50 @@ final class Scanlines: NSView {
     }
 }
 
-func label(_ s: String, size: CGFloat = 12, weight: NSFont.Weight = .regular, color: NSColor = Eva.text) -> NSTextField {
+// A layer's corner radius doesn't clip the blur behind a window; a mask image does, and the shadow follows it.
+func roundedMask(radius r: CGFloat) -> NSImage {
+    let img = NSImage(size: NSSize(width: 2 * r + 1, height: 2 * r + 1), flipped: false) { rect in
+        NSBezierPath(roundedRect: rect, xRadius: r, yRadius: r).fill()
+        return true
+    }
+    img.capInsets = NSEdgeInsets(top: r, left: r, bottom: r, right: r)
+    img.resizingMode = .stretch
+    return img
+}
+
+// What a window of ours needs for the theme: Eva is always dark, with scanlines over the content.
+func dress(_ w: NSWindow, _ content: NSView) {
+    w.appearance = eva ? NSAppearance(named: .darkAqua) : nil
+    w.backgroundColor = eva ? .black : .windowBackgroundColor
+    if eva {
+        w.colorSpace = .sRGB // as in the switcher
+        pin(Scanlines(), in: content)
+    }
+}
+
+func label(_ s: String, size: CGFloat = eva ? 12 : 13, weight: NSFont.Weight = .regular, color: NSColor = Ink.text) -> NSTextField {
     let l = NSTextField(labelWithString: s)
-    l.font = mono(size, weight)
+    l.font = face(size, weight)
     l.textColor = color
     return l
 }
 
-// A name is drawn in capitals, but VoiceOver gets it in normal case: it may spell capitals out.
+// In Eva a name is drawn in capitals, but VoiceOver gets it in normal case: it may spell capitals out.
 // For a text field or a button it asks the cell, not the view.
-func name(_ s: String, size: CGFloat = 12, weight: NSFont.Weight = .regular, color: NSColor = Eva.text) -> NSTextField {
-    let l = label(s.uppercased(), size: size, weight: weight, color: color)
+func name(_ s: String, size: CGFloat = eva ? 12 : 13, weight: NSFont.Weight = .regular, color: NSColor = Ink.text) -> NSTextField {
+    let l = label(eva ? s.uppercased() : s, size: size, weight: weight, color: color)
     l.cell?.setAccessibilityValue(s)
     return l
 }
 
 func note(_ s: String) -> NSTextField {
     let l = NSTextField(wrappingLabelWithString: s)
-    l.font = mono(11)
-    l.textColor = Eva.dim
+    l.font = face(11)
+    l.textColor = Ink.dim
     return l
 }
 
-func symbol(_ name: String, size: CGFloat = 13, color: NSColor = Eva.ember, in v: NSImageView = NSImageView()) -> NSImageView {
+func symbol(_ name: String, size: CGFloat = 13, color: NSColor = Ink.glyph, in v: NSImageView = NSImageView()) -> NSImageView {
     v.image = NSImage(systemSymbolName: name, accessibilityDescription: nil)!
     v.symbolConfiguration = .init(pointSize: size, weight: .medium)
     v.contentTintColor = color
@@ -293,9 +471,14 @@ func pin(_ v: NSView, in parent: NSView, inset: CGFloat = 0) {
 // A thin rule that starts after the row's glyph.
 func divider() -> NSView {
     let b = NSBox()
-    b.boxType = .custom
-    b.borderWidth = 0
-    b.fillColor = Eva.line
+    if eva {
+        b.boxType = .custom
+        b.borderWidth = 0
+        b.fillColor = Eva.line
+        b.heightAnchor.constraint(equalToConstant: 1).isActive = true
+    } else {
+        b.boxType = .separator
+    }
     b.translatesAutoresizingMaskIntoConstraints = false
     let v = NSView()
     v.addSubview(b)
@@ -304,27 +487,45 @@ func divider() -> NSView {
         b.trailingAnchor.constraint(equalTo: v.trailingAnchor),
         b.topAnchor.constraint(equalTo: v.topAnchor),
         b.bottomAnchor.constraint(equalTo: v.bottomAnchor),
-        b.heightAnchor.constraint(equalToConstant: 1),
     ])
     return v
 }
 
+// A row's glyph: bare in Eva, white on a colored rounded square in Classic.
+func rowGlyph(_ icon: String, _ tint: NSColor) -> NSView {
+    if eva {
+        let img = symbol(icon, size: 15)
+        img.widthAnchor.constraint(equalToConstant: 24).isActive = true
+        return img
+    }
+    let box = NSBox(), img = symbol(icon, size: 12, color: .white)
+    box.boxType = .custom
+    box.borderWidth = 0
+    box.cornerRadius = 6
+    box.fillColor = tint
+    img.translatesAutoresizingMaskIntoConstraints = false
+    box.addSubview(img)
+    NSLayoutConstraint.activate([
+        box.widthAnchor.constraint(equalToConstant: 24), box.heightAnchor.constraint(equalToConstant: 24),
+        img.centerXAnchor.constraint(equalTo: box.centerXAnchor), img.centerYAnchor.constraint(equalTo: box.centerYAnchor),
+    ])
+    return box
+}
+
 // Glyph, title and detail on the left, a control on the right.
-func featureRow(_ icon: String, _ title: String, _ detail: NSTextField, _ accessory: NSView) -> NSView {
-    let img = symbol(icon, size: 15)
-    img.widthAnchor.constraint(equalToConstant: 24).isActive = true
-    let words = stack([name(title, weight: .bold), detail], spacing: 1)
+func featureRow(_ icon: String, _ title: String, _ detail: NSTextField, _ accessory: NSView, tint: NSColor) -> NSView {
+    let words = stack([name(title, weight: eva ? .bold : .regular), detail], spacing: 1)
     words.setContentHuggingPriority(.defaultLow, for: .horizontal)
     words.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     accessory.setContentHuggingPriority(.required, for: .horizontal)
     accessory.setContentCompressionResistancePriority(.required, for: .horizontal)
-    let row = stack([img, words, accessory], vertical: false, spacing: 10)
+    let row = stack([rowGlyph(icon, tint), words, accessory], vertical: false, spacing: 10)
     row.distribution = .fill
     return row
 }
 
 func sectionTitle(_ kanji: String, _ name: String) -> NSView {
-    let pad = stack([heading(kanji, name)])
+    let pad = stack([eva ? heading(kanji, name) : label(name.uppercased(), size: 11, weight: .semibold, color: Ink.dim)])
     pad.edgeInsets = NSEdgeInsets(top: 4, left: 4, bottom: 0, right: 0)
     return pad
 }
