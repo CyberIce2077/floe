@@ -5,6 +5,7 @@ VERSION := $(shell /usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString"
 ZIP := build.noindex/Floe-$(VERSION).zip
 ID := io.github.cyberice2077.floe
 KC := $(HOME)/Library/Keychains/floe-signing.keychain-db
+LSREGISTER := /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 
 # macOS ties permissions to the signature. Ad-hoc ("-") changes every build, so `make cert` once
 # creates a local "Floe Developer" identity that keeps Accessibility and Screen Recording across rebuilds.
@@ -22,6 +23,8 @@ $(BIN): Sources/*.swift Info.plist Resources/AppIcon.icns Resources/Eva.icns $(w
 	cp Resources/AppIcon.icns Resources/Eva.icns $(APP)/Contents/Resources/
 	@[ "$(SIGN)" != "Floe Developer" ] || security unlock-keychain -p floe $(KC)
 	codesign --force --sign "$(SIGN)" $(if $(filter Floe,$(SIGN)),--keychain $(KC)) $(APP)
+	@# Keep the build copy out of macOS's app registry, so the installed app is the one that opens.
+	-@$(LSREGISTER) -u $(APP) 2>/dev/null
 
 # Permissions survive as long as the signature's requirement stays the same; reset them only when it changes.
 install: $(BIN)
